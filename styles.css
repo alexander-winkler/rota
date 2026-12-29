@@ -81,7 +81,8 @@ p {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
 }
 
@@ -721,6 +722,35 @@ h1 {
   flex-direction: column;
   gap: 0.32rem;
   min-width: 0;
+}
+
+/* Werteliste: bleibt außerhalb der intern scrollenden Eintragsliste sichtbar. */
+.value-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.value-list__input {
+  min-height: 4.4rem;
+  resize: vertical;
+}
+
+.value-list__hint {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.value-list .field-error {
+  margin-top: -0.1rem;
+}
+
+.value-list .button {
+  align-self: flex-start;
 }
 
 .entry__field-row {

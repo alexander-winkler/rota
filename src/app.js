@@ -8,9 +8,11 @@ import {
   SPIN_TARGET_MIN_FRACTION,
   SVG_NS,
   TEXT,
+  VALUE_LIST_ERROR,
   getColor,
 } from './constants.js';
 import {
+  addEntriesFromList,
   addEntry,
   addHistory,
   clearHistory,
@@ -41,6 +43,9 @@ const dom = {
   addButton: document.getElementById('add-button'),
   listLimitHint: document.getElementById('list-limit-hint'),
   emptyState: document.getElementById('empty-state'),
+  valueListInput: document.getElementById('value-list-input'),
+  valueListButton: document.getElementById('value-list-button'),
+  valueListError: document.getElementById('value-list-error'),
   entryList: document.getElementById('entry-list'),
   clearHistoryButton: document.getElementById('clear-history-button'),
   historyEmpty: document.getElementById('history-empty'),
@@ -538,7 +543,10 @@ function renderList() {
   const locked = ui.activeSpin !== null;
 
   dom.entryCount.textContent = `${count} ${count === 1 ? 'Eintrag' : 'Einträge'}`;
-  dom.addButton.disabled = locked || count >= MAX_ENTRIES;
+  const addLocked = locked || count >= MAX_ENTRIES;
+  dom.addButton.disabled = addLocked;
+  dom.valueListInput.disabled = addLocked;
+  dom.valueListButton.disabled = addLocked;
   dom.listLimitHint.textContent = TEXT.maxEntriesHint;
   dom.listLimitHint.hidden = count < MAX_ENTRIES;
   dom.emptyState.hidden = count !== 0;
@@ -711,6 +719,41 @@ function handleFieldBlur(field) {
     if (field.value !== storedValue) field.value = storedValue;
     clearFieldError(field, errorElement);
   }
+}
+
+function showValueListError(error) {
+  dom.valueListInput.setAttribute('aria-invalid', 'true');
+  dom.valueListError.textContent =
+    TEXT.valueListErrors[error] ?? TEXT.valueListErrors[VALUE_LIST_ERROR.FAILED];
+  dom.valueListError.hidden = false;
+}
+
+function clearValueListError() {
+  dom.valueListInput.removeAttribute('aria-invalid');
+  dom.valueListError.textContent = '';
+  dom.valueListError.hidden = true;
+}
+
+function handleValueListInput() {
+  if (ui.activeSpin) return;
+  clearValueListError();
+}
+
+function handleValueListSubmit() {
+  if (ui.activeSpin || state.entries.length >= MAX_ENTRIES) return;
+
+  const result = addEntriesFromList(state, dom.valueListInput.value, createId);
+  if (!result.ok) {
+    showValueListError(result.error);
+    return;
+  }
+
+  clearValueListError();
+  dom.valueListInput.value = '';
+  applyListStateChange(result.state, { rebuildList: true });
+
+  const firstAdded = findEntryElement(result.addedIds[0]);
+  firstAdded?.querySelector('.entry__toggle')?.focus();
 }
 
 /* --------------------------------------------------------------------------
@@ -987,6 +1030,8 @@ function renderAll() {
 function bindEvents() {
   dom.spinButton.addEventListener('click', startSpin);
   dom.addButton.addEventListener('click', handleAdd);
+  dom.valueListButton.addEventListener('click', handleValueListSubmit);
+  dom.valueListInput.addEventListener('input', handleValueListInput);
   dom.clearHistoryButton.addEventListener('click', handleClearHistory);
 
   dom.entryList.addEventListener('click', handleListClick);

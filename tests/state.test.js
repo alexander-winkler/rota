@@ -8,8 +8,10 @@ import {
   LABEL_ERROR,
   MAX_ENTRIES,
   STORAGE_VERSION,
+  VALUE_LIST_ERROR,
 } from '../src/constants.js';
 import {
+  addEntriesFromList,
   addEntry,
   addHistory,
   canonicalizeLabel,
@@ -23,12 +25,14 @@ import {
   getTotalWeight,
   moveEntry,
   nextDefaultLabel,
+  parseValueList,
   parseWeight,
   pickAutoColor,
   updateEntryColor,
   updateEntryLabel,
   updateEntryWeight,
   validateLabel,
+  validateValueList,
 } from '../src/state.js';
 
 function seqIds(prefix = 'id') {
@@ -304,4 +308,185 @@ test('weights, shares and entry lookup are derived correctly', () => {
   const weightedTotal = getTotalWeight(weighted.entries);
   assert.equal(weightedTotal, 8);
   assert.equal(getShare(weighted.entries[1], weightedTotal), 0.25);
+});
+
+test('parseValueList splits on line breaks, commas, semicolons and tabs and canonicalizes', () => {
+  assert.deepEqual(
+    parseValueList('  Pizza  \r\n Sushi ,Burger;Salat\t\n\n Pasta   Napoli  ,, ;'),
+    ['Pizza', 'Sushi', 'Burger', 'Salat', 'Pasta Napoli'],
+  );
+  assert.deepEqual(parseValueList('"Zitat", A'), ['"Zitat"', 'A']);
+  assert.deepEqual(parseValueList('   \n\t,;  '), []);
+  assert.deepEqual(parseValueList(''), []);
+  assert.deepEqual(parseValueList(null), []);
+  assert.deepEqual(parseValueList(42), []);
+});
+
+test('validateValueList rejects empty, duplicate, too long and too many values', () => {
+  const entries = demoState().entries;
+
+  assert.deepEqual(validateValueList('   \n,; ', entries), {
+    valid: false,
+    error: VALUE_LIST_ERROR.EMPTY,
+  });
+  assert.deepEqual(validateValueList('Pizza, Neu', entries), {
+    valid: false,
+    error: VALUE_LIST_ERROR.DUPLICATE,
+  });
+  assert.deepEqual(validateValueList('  Pasta   Napoli , pasta napoli ', entries), {
+    valid: false,
+    error: VALUE_LIST_ERROR.DUPLICATE,
+  });
+  assert.deepEqual(validateValueList(`${'😀'.repeat(41)}, Neu`, entries), {
+    valid: false,
+    error: VALUE_LIST_ERROR.TOO_LONG,
+  });
+
+  const twenty = Array.from({ length: 20 }, (_, index) => `Neu ${index + 1}`).join('\n');
+  const twentyOne = Array.from({ length: 21 }, (_, index) => `Neu ${index + 1}`).join('\n');
+  assert.deepEqual(validateValueList(twenty, entries), {
+    valid: true,
+    labels: Array.from({ length: 20 }, (_, index) => `Neu ${index + 1}`),
+  });
+  assert.deepEqual(validateValueList(twentyOne, entries), {
+    valid: false,
+    error: VALUE_LIST_ERROR.TOO_MANY,
+  });
+  assert.deepEqual(validateValueList(`Pizza\n${twentyOne}`, entries), {
+    valid: false,
+    error: VALUE_LIST_ERROR.TOO_MANY,
+  });
+
+  const fullEntries = Array.from({ length: MAX_ENTRIES }, (_, index) => ({
+    id: `full-${index}`,
+    label: `Voll ${index + 1}`,
+    weight: 1,
+    color: COLOR_PALETTE[index % COLOR_PALETTE.length].id,
+  }));
+  assert.deepEqual(validateValueList('Noch einer', fullEntries), {
+    valid: false,
+    error: VALUE_LIST_ERROR.TOO_MANY,
+  });
+});
+
+test('addEntriesFromList appends canonical entries with sequential colors, weight 1 and ids', () => {
+  const state = demoState();
+  const withHistory = {
+    ...state,
+    history: [
+      {
+        id: 'h-1',
+        entryId: 'demo-1',
+        label: 'Pizza',
+        color: 'coral',
+        at: fixedTime(0),
+      },
+    ],
+  };
+  const result = addEntriesFromList(
+    withHistory,
+    '  Pasta   Napoli , Ramen\n\nTacos;Curry\t"Suppe"  ',
+    seqIds('bulk'),
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(result.error, null);
+  assert.deepEqual(result.addedIds, ['bulk-1', 'bulk-2', 'bulk-3', 'bulk-4', 'bulk-5']);
+  assert.equal(withHistory.entries.length, 4, 'input state is not mutated');
+  assert.equal(result.state.entries.length, 9);
+  assert.deepEqual(result.state.entries.slice(4), [
+    { id: 'bulk-1', label: 'Pasta Napoli', weight: 1, color: 'lilac' },
+    { id: 'bulk-2', label: 'Ramen', weight: 1, color: 'green' },
+    { id: 'bulk-3', label: 'Tacos', weight: 1, color: 'pink' },
+    { id: 'bulk-4', label: 'Curry', weight: 1, color: 'peach' },
+    { id: 'bulk-5', label: '"Suppe"', weight: 1, color: 'amber' },
+  ]);
+  assert.deepEqual(result.state.entries.slice(0, 4), withHistory.entries);
+  assert.deepEqual(result.state.history, withHistory.history);
+  assert.notEqual(result.state, withHistory);
+
+  const emptyResult = addEntriesFromList(createEmptyState(), 'A\nB\nC', seqIds('empty'));
+  assert.equal(emptyResult.ok, true);
+  assert.deepEqual(
+    emptyResult.state.entries.map((entry) => [entry.label, entry.weight, entry.color]),
+    [
+      ['A', 1, 'coral'],
+      ['B', 1, 'amber'],
+      ['C', 1, 'teal'],
+    ],
+  );
+});
+
+test('addEntriesFromList rejects invalid lists atomically without consuming ids', () => {
+  const state = demoState();
+  const cases = [
+    ['   \n,;  ', VALUE_LIST_ERROR.EMPTY],
+    ['Neu, PIZZA', VALUE_LIST_ERROR.DUPLICATE],
+    ['Neu, neu', VALUE_LIST_ERROR.DUPLICATE],
+    [`${'x'.repeat(41)}, Neu`, VALUE_LIST_ERROR.TOO_LONG],
+    [
+      Array.from({ length: 21 }, (_, index) => `Neu ${index + 1}`).join(','),
+      VALUE_LIST_ERROR.TOO_MANY,
+    ],
+  ];
+
+  for (const [input, error] of cases) {
+    let calls = 0;
+    const result = addEntriesFromList(state, input, () => {
+      calls += 1;
+      return `unused-${calls}`;
+    });
+    assert.equal(result.ok, false, `expected failure for ${error}`);
+    assert.equal(result.error, error);
+    assert.equal(result.state, state);
+    assert.deepEqual(result.addedIds, []);
+    assert.equal(calls, 0, `id factory must not be called for ${error}`);
+  }
+});
+
+test('addEntriesFromList rolls back when id generation fails or duplicates an id', () => {
+  const state = demoState();
+
+  const invalidId = addEntriesFromList(state, 'A, B', () => 'bad id');
+  assert.equal(invalidId.ok, false);
+  assert.equal(invalidId.error, VALUE_LIST_ERROR.FAILED);
+  assert.equal(invalidId.state, state);
+  assert.deepEqual(invalidId.addedIds, []);
+
+  const missingFactory = addEntriesFromList(state, 'A', null);
+  assert.equal(missingFactory.ok, false);
+  assert.equal(missingFactory.error, VALUE_LIST_ERROR.FAILED);
+  assert.equal(missingFactory.state, state);
+
+  const existingId = addEntriesFromList(state, 'A, B', () => 'demo-1');
+  assert.equal(existingId.ok, false);
+  assert.equal(existingId.error, VALUE_LIST_ERROR.FAILED);
+  assert.equal(existingId.state, state);
+
+  const repeatedIds = ['new-1', 'new-1'];
+  let index = 0;
+  const duplicateSecond = addEntriesFromList(state, 'A, B', () => repeatedIds[index++]);
+  assert.equal(duplicateSecond.ok, false);
+  assert.equal(duplicateSecond.error, VALUE_LIST_ERROR.FAILED);
+  assert.equal(duplicateSecond.state, state);
+  assert.deepEqual(duplicateSecond.addedIds, []);
+  assert.equal(state.entries.length, 4);
+});
+
+test('addEntriesFromList fills exactly up to 24 entries and rejects one more', () => {
+  const state = demoState();
+  const labels = Array.from({ length: 20 }, (_, index) => `Neu ${index + 1}`);
+  const result = addEntriesFromList(state, labels.join('\n'), seqIds('fill'));
+
+  assert.equal(result.ok, true);
+  assert.equal(result.state.entries.length, MAX_ENTRIES);
+  assert.deepEqual(result.state.entries.slice(4).map((entry) => entry.label), labels);
+  assert.ok(result.state.entries.slice(4).every((entry) => entry.weight === 1));
+  assert.ok(result.state.entries.slice(4).every((entry) => COLOR_PALETTE.some((color) => color.id === entry.color)));
+
+  const extra = addEntriesFromList(result.state, 'Noch einer', seqIds('extra'));
+  assert.equal(extra.ok, false);
+  assert.equal(extra.error, VALUE_LIST_ERROR.TOO_MANY);
+  assert.equal(extra.state, result.state);
+  assert.deepEqual(extra.addedIds, []);
 });

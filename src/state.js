@@ -8,6 +8,7 @@ import {
   MAX_ENTRIES,
   SAFE_ID_PATTERN,
   STORAGE_VERSION,
+  VALUE_LIST_ERROR,
   WEIGHT_DEFAULT,
   WEIGHT_MAX,
   WEIGHT_MIN,
@@ -149,6 +150,83 @@ export function addEntry(state, id) {
   };
 
   return { ...state, entries: [...state.entries, entry] };
+}
+
+const VALUE_LIST_SEPARATOR = /[\r\n,;\t]+/;
+
+export function parseValueList(rawText) {
+  if (typeof rawText !== 'string') return [];
+
+  return rawText
+    .split(VALUE_LIST_SEPARATOR)
+    .map(canonicalizeLabel)
+    .filter((value) => value.length > 0);
+}
+
+export function validateValueList(rawText, entries) {
+  const labels = parseValueList(rawText);
+
+  if (labels.length === 0) {
+    return { valid: false, error: VALUE_LIST_ERROR.EMPTY };
+  }
+  if (entries.length + labels.length > MAX_ENTRIES) {
+    return { valid: false, error: VALUE_LIST_ERROR.TOO_MANY };
+  }
+
+  const combined = [...entries];
+  for (const label of labels) {
+    const validation = validateLabel(label, combined);
+    if (!validation.valid) {
+      let error = VALUE_LIST_ERROR.FAILED;
+      if (validation.error === LABEL_ERROR.TOO_LONG) error = VALUE_LIST_ERROR.TOO_LONG;
+      else if (validation.error === LABEL_ERROR.DUPLICATE) error = VALUE_LIST_ERROR.DUPLICATE;
+      return { valid: false, error };
+    }
+    combined.push({ label: validation.value });
+  }
+
+  return { valid: true, labels };
+}
+
+export function addEntriesFromList(state, rawText, idFactory) {
+  if (typeof idFactory !== 'function') {
+    return { ok: false, error: VALUE_LIST_ERROR.FAILED, state, addedIds: [] };
+  }
+
+  const validation = validateValueList(rawText, state.entries);
+  if (!validation.valid) {
+    return { ok: false, error: validation.error, state, addedIds: [] };
+  }
+
+  let entries = [...state.entries];
+  const addedIds = [];
+
+  for (const label of validation.labels) {
+    const id = idFactory();
+    if (
+      typeof id !== 'string' ||
+      !SAFE_ID_PATTERN.test(id) ||
+      entries.some((entry) => entry.id === id)
+    ) {
+      return { ok: false, error: VALUE_LIST_ERROR.FAILED, state, addedIds: [] };
+    }
+
+    const entry = {
+      id,
+      label,
+      weight: WEIGHT_DEFAULT,
+      color: pickAutoColor(entries),
+    };
+    entries = [...entries, entry];
+    addedIds.push(id);
+  }
+
+  return {
+    ok: true,
+    error: null,
+    state: { ...state, entries },
+    addedIds,
+  };
 }
 
 export function updateEntryLabel(state, entryId, rawLabel) {

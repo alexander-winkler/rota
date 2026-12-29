@@ -2,7 +2,7 @@
 
 | Merkmal | Wert |
 | --- | --- |
-| Version | 1.0 (MVP) |
+| Version | 1.1 (MVP + Werteliste) |
 | Datum | 2026-12-29 |
 | Status | Umsetzungsreif |
 | Oberfläche | Deutsch (`lang="de"`) |
@@ -32,6 +32,7 @@ Diese Annahmen lösen bewusst mehrdeutige Formulierungen auf:
 3. Einträge haben ein **Gewicht** (positive ganze Zahl). Die Segmentgröße ist proportional zum Gewicht; die Gewinnwahrscheinlichkeit eines Eintrags ist `Gewicht / Summe aller Gewichte`.
 4. Es gibt genau **eine Liste** und keine Kategorien oder mehrere Räder.
 5. Die Oberfläche ist **deutschsprachig** und nicht für Internationalisierung ausgelegt.
+6. „Werteliste einfügen“ importiert mehrere Bezeichnungen auf einmal aus einem mehrzeiligen Textfeld. Bestandteile werden durch Zeilenumbrüche, Kommas, Semikolons oder Tabs getrennt; leere Bestandteile werden ignoriert. Es gibt keine CSV-Anführungszeichen, Escape-Sequenzen oder Spaltenzuordnung.
 
 Änderungen an diesen Annahmen sind Produktentscheidungen und erfordern eine Aktualisierung dieser Spezifikation.
 
@@ -40,6 +41,7 @@ Diese Annahmen lösen bewusst mehrdeutige Formulierungen auf:
 ### 3.1 MVP (MUSS)
 
 - Klappliste mit 0 bis 24 Einträgen: hinzufügen, ein-/ausklappen, umbenennen, Gewicht ändern, Farbe wählen, nach oben/unten verschieben, löschen.
+- Werteliste einfügen: mehrere Bezeichnungen auf einmal aus einem Textfeld übernehmen (atomar, bis zur Höchstzahl 24).
 - Live-Vorschau: Das Rad zeigt alle Einträge in Listenreihenfolge, mit proportionalen Segmenten und automatisch vergebenen, unterscheidbaren Farben.
 - Gewichtete Zufallsziehung mit kryptografisch sicherer Zufallsquelle.
 - Animiertes Drehen per Knopfdruck, Gewinneranzeige, Hervorhebung und Ansage.
@@ -51,6 +53,7 @@ Diese Annahmen lösen bewusst mehrdeutige Formulierungen auf:
 ### 3.2 Nicht im MVP
 
 - Backend, Benutzerkonten, Cloud-Synchronisation, Zusammenarbeit, Teilen per Link.
+- Quotiertes CSV/TSV mit Anführungszeichen, Escape-Sequenzen, Kopfzeilen oder Spaltenzuordnung.
 - Import/Export, URL-Zustand, mehrere Listen oder Profile.
 - Freie Farbwahl außerhalb der Palette, Bilder, Sounds, Konfetti.
 - Drag-and-drop zum Sortieren oder Drehen per Wischgeste (Sortierung nur über Buttons).
@@ -74,6 +77,7 @@ Import/Export als JSON, eigene Farben, Mehrfachlisten, Teilen-Links, Sound, Auss
 | Aktive Drehung | Zeitraum zwischen Start einer Drehung und Anzeige des Ergebnisses. |
 | Ergebnis | Der Gewinner der letzten Drehung, solange keine Listenänderung und keine neue Drehung erfolgt ist. |
 | Verlauf | Gespeicherte Momentaufnahmen der letzten 20 Gewinner, neueste zuerst. |
+| Werteliste | Mehrzeilige Texteingabe mit mehreren Bezeichnungen, getrennt durch Zeilenumbruch, Komma, Semikolon oder Tab. |
 
 ## 5. Nutzererlebnis
 
@@ -83,7 +87,7 @@ Die Seite besteht aus vier Bereichen in dieser DOM-Reihenfolge:
 
 1. **Kopfzeile:** Titel „Glücksrad“, kurze Erklärung, Hinweis „Alles bleibt in deinem Browser.“
 2. **Radbereich:** Rad, Zeiger, Button „Drehen“, Hinweis bei zu wenigen Einträgen, Ergebnisbereich, Statusmeldung für Screenreader.
-3. **Listenbereich:** Überschrift „Einträge“ mit Anzahl, Button „Eintrag hinzufügen“, Klappliste, Leerzustände.
+3. **Listenbereich:** Überschrift „Einträge“ mit Anzahl, Button „Eintrag hinzufügen“, Bereich „Werteliste einfügen“ mit Textfeld und Button „Liste übernehmen“, Klappliste, Leerzustände.
 4. **Verlaufsbereich:** Überschrift „Verlauf“, Button „Verlauf leeren“, Liste der letzten Gewinner, Leerzustand.
 
 Hinweise zu Speicherproblemen erscheinen als nicht blockierender Banner direkt unter der Kopfzeile.
@@ -118,7 +122,8 @@ Aktionen zum Löschen und Verschieben stehen nur im ausgeklappten Bereich zur Ve
 Klappzustand:
 
 - Beim Laden sind alle Einträge eingeklappt.
-- Ein neu hinzugefügter Eintrag ist ausgeklappt; sein Bezeichnungsfeld erhält den Fokus, der Text ist ausgewählt.
+- Ein einzeln über „Eintrag hinzufügen“ neu angelegter Eintrag ist ausgeklappt; sein Bezeichnungsfeld erhält den Fokus, der Text ist ausgewählt.
+- Über die Werteliste hinzugefügte Einträge sind eingeklappt; der Fokus liegt auf dem Toggle des ersten neu hinzugefügten Eintrags (siehe 5.4).
 - Der Klappzustand wird nicht gespeichert (weder in `localStorage` noch in der URL).
 - Beim Einklappen bleibt der Fokus auf dem Toggle-Button. Es gibt keine Fokusfallen.
 
@@ -159,6 +164,19 @@ Das Datenmodell enthält ausschließlich gültige Werte. Ungültige Eingaben exi
 - Neuer Eintrag: Standardbezeichnung „Eintrag n“ mit der kleinsten positiven ganzen Zahl `n`, für die diese Bezeichnung (case-insensitiv) noch nicht vergeben ist; Gewicht 1; automatisch vergebene Farbe nach Abschnitt 8.1; ans Ende der Liste angehängt.
 - Der neue Eintrag wird ausgeklappt, ins Sichtfeld gescrollt (blockierend nur, wenn nötig: `block: 'nearest'`) und sein Bezeichnungsfeld fokussiert und markiert.
 
+**Werteliste einfügen:**
+
+- Zusätzlich zum einzelnen Hinzufügen enthält der Listenbereich ein mehrzeiliges Textfeld mit der Beschriftung „Werteliste einfügen“, einen Hilfetext und den Button „Liste übernehmen“. Feld und Fehlermeldung sind transient und nicht Teil der Klappliste oder des gespeicherten Zustands.
+- Die Eingabe wird in Bestandteile zerlegt: Trennzeichen sind Zeilenumbrüche (`\r\n`, `\n`, `\r`), Kommas, Semikolons und Tabs. Leere Bestandteile (auch nur aus Leerzeichen) werden ignoriert. Jeder Bestandteil wird wie eine Bezeichnung nach Abschnitt 5.3 kanonisiert. Anführungszeichen sind gewöhnliche Zeichen; es gibt keine CSV-Syntax und keine Escape-Sequenzen.
+- Die Übernahme ist atomar: Entweder werden alle Bestandteile als neue Einträge angehängt oder keiner. Sie ist nur gültig, wenn:
+  - mindestens ein nicht leerer Bestandteil vorhanden ist,
+  - die Gesamtzahl der Einträge nach der Übernahme höchstens 24 beträgt,
+  - jede kanonisierte Bezeichnung 1 bis 40 Codepunkte lang ist und
+  - jede Bezeichnung eindeutig gegenüber den bestehenden Einträgen und den vorherigen Bestandteilen derselben Eingabe ist (Vergleich wie in 5.3 mit `toLocaleLowerCase('de-DE')`).
+- Bei ungültiger Eingabe bleibt die Liste unverändert, der Feldinhalt bleibt stehen, das Feld erhält `aria-invalid="true"` und eine über `aria-describedby` verknüpfte Fehlermeldung: „Bitte mindestens eine Bezeichnung einfügen.“ (leer), „Es können höchstens 24 Einträge angelegt werden.“ (zu viele), „Bezeichnung darf höchstens 40 Zeichen lang sein.“ (zu lang) oder „Bezeichnung muss eindeutig sein.“ (doppelt). Bei jeder Änderung im Feld werden Fehlermeldung und `aria-invalid` entfernt, bis erneut übernommen wird.
+- Bei gültiger Eingabe werden die Einträge in der Reihenfolge der Bestandteile ans Listenende angehängt. Jeder neue Eintrag erhält Gewicht 1 und eine automatisch vergebene Farbe nach Abschnitt 8.1; die Farbvergabe berücksichtigt dabei jeweils die bereits bestehende Liste einschließlich der vorher im selben Vorgang angelegten Einträge. Neue Einträge sind eingeklappt. Das Textfeld wird geleert, Fehlermeldung und `aria-invalid` werden entfernt, das Ergebnis wird gelöscht, der Verlauf bleibt unverändert, und der Zustand wird sofort gespeichert. Der Fokus liegt danach auf dem Toggle des ersten neu hinzugefügten Eintrags.
+- Bei 24 Einträgen sind Textfeld und Button „Liste übernehmen“ nativ deaktiviert; der Hinweis „Maximal 24 Einträge.“ ist sichtbar. Während einer aktiven Drehung sind beide ebenfalls nativ deaktiviert, und der Handler weist die Übernahme zusätzlich ab.
+
 **Löschen:**
 
 - Entfernt den Eintrag sofort ohne Bestätigungsdialog (die Aktion ist nur im ausgeklappten Bereich erreichbar).
@@ -179,7 +197,7 @@ Das Datenmodell enthält ausschließlich gültige Werte. Ungültige Eingaben exi
 | 0 | Platzhalterkreis mit „Noch keine Einträge“; keine Segmente | deaktiviert | „Füge mindestens zwei Einträge hinzu.“ |
 | 1 | Vollkreis in der Farbe des Eintrags, Bezeichnung mittig | deaktiviert | „Mindestens 2 Einträge zum Drehen.“ |
 | 2–23 | Segmente nach Gewicht | aktiv (außer während Drehung) | – |
-| 24 | Segmente nach Gewicht | aktiv (außer während Drehung) | „Maximal 24 Einträge.“; Hinzufügen deaktiviert |
+| 24 | Segmente nach Gewicht | aktiv (außer während Drehung) | „Maximal 24 Einträge.“; „Eintrag hinzufügen“ sowie Werteliste deaktiviert |
 
 ### 5.5 Rad
 
@@ -198,7 +216,7 @@ Eine Drehung läuft so ab:
 
 1. Der Button „Drehen“ ist nur auslösbar, wenn mindestens 2 Einträge existieren und keine aktive Drehung läuft. Voraussetzungen werden zusätzlich im Handler geprüft.
 2. Die App erstellt eine Momentaufnahme der Einträge, wählt den Gewinner gewichtet aus (Abschnitt 8.2) und berechnet den Drehplan (Abschnitt 8.3).
-3. Die aktive Drehung beginnt: Das bisherige Ergebnis und die Hervorhebung verschwinden, der Live-Bereich wird geleert. Der Fokus wird explizit auf „Drehen“ gesetzt, falls er nicht schon dort liegt. Der Button „Drehen“ erhält `aria-disabled="true"` (nicht das native `disabled`-Attribut, damit der Fokus erhalten bleibt) und das Rad `aria-busy="true"`. Alle Bedienelemente der Liste (Hinzufügen, Klapp-Toggles, Eingabefelder, Farb-Radios, Verschieben, Löschen) werden nativ deaktiviert und die Befehle zusätzlich im Handler abgewiesen. Der Fokus bleibt auf „Drehen“.
+3. Die aktive Drehung beginnt: Das bisherige Ergebnis und die Hervorhebung verschwinden, der Live-Bereich wird geleert. Der Fokus wird explizit auf „Drehen“ gesetzt, falls er nicht schon dort liegt. Der Button „Drehen“ erhält `aria-disabled="true"` (nicht das native `disabled`-Attribut, damit der Fokus erhalten bleibt) und das Rad `aria-busy="true"`. Alle Bedienelemente der Liste (Hinzufügen, Werteliste-Feld, „Liste übernehmen“, Klapp-Toggles, Eingabefelder, Farb-Radios, Verschieben, Löschen) werden nativ deaktiviert und die Befehle zusätzlich im Handler abgewiesen. Der Fokus bleibt auf „Drehen“.
 4. Die Animation läuft gemäß Abschnitt 8.4. Währenddessen werden keine Gewinneransagen gemacht und der Live-Bereich nicht verändert.
 5. Nach Abschluss: Die Rotation wird auf `R1 mod 360` normalisiert und das Rad neu gezeichnet. Das Gewinnersegment wird hervorgehoben. Der Ergebnisbereich zeigt „Gewonnen: {Bezeichnung}“ mit dem Farbpunkt des Gewinners. Die Ansage erfolgt genau einmal über den Live-Bereich, der dafür in einem folgenden Frame bzw. Task befüllt wird. Der Verlauf erhält einen neuen Eintrag. Die Sperre wird aufgehoben; der Fokus bleibt auf „Drehen“.
 6. Bei `prefers-reduced-motion: reduce` werden die Animationsschritte übersprungen; Schritt 5 tritt unmittelbar ein. Die Entscheidung wird bei jedem Start einer Drehung neu getroffen.
@@ -232,7 +250,7 @@ Ziel ist WCAG 2.2 AA für die umgesetzten Funktionen.
 
 - **Semantik:** `header`, `main`, Abschnitte mit `aria-labelledby`; Liste als `<ul>`/`<li>`; echte Buttons; Rad als `role="img"` mit Beschreibung; Rad-Zeiger dekorativ.
 - **Tastatur:** Alle Funktionen sind per Tastatur erreichbar (Tab, Enter/Leertaste, native Radio-Pfeiltasten, Zahleneingabe). Keine globalen Tastenkürzel, die Eingaben abfangen. Keine Fokusfallen. Fokusreihenfolge folgt der DOM-Reihenfolge.
-- **Fokus:** Immer sichtbarer Fokusring (`:focus-visible`) mit mindestens 3:1 Kontrast; Fokus wird nie durch ein `disabled`-Attribut des gerade fokussierten Elements verworfen. Fokusregeln nach Hinzufügen, Löschen und Verschieben siehe 5.4.
+- **Fokus:** Immer sichtbarer Fokusring (`:focus-visible`) mit mindestens 3:1 Kontrast; Fokus wird nie durch ein `disabled`-Attribut des gerade fokussierten Elements verworfen. Fokusregeln nach Hinzufügen, Löschen und Verschieben siehe 5.4; nach der Übernahme einer Werteliste liegt der Fokus auf dem Toggle des ersten neu hinzugefügten Eintrags.
 - **Ansagen:** Genau ein persistenter Live-Bereich (`role="status"`, `aria-live="polite"`, `aria-atomic="true"`) für Gewinneransagen. Er wird zu Beginn einer Drehung geleert und erst nach Abschluss genau einmal befüllt; keine Live-Updates während der Animation. Feldfehlermeldungen sind über `aria-describedby` verknüpft; `aria-invalid` wird gesetzt.
 - **Farben:** Text und Hintergrund haben mindestens 4,5:1 Kontrast, Bedienelemente und Fokusindikatoren mindestens 3:1. Informationen hängen nie allein von der Farbe ab (Bezeichnung, Prozentwert, Radio-Zustand, Hervorhebung per Kontur).
 - **Bewegung:** `prefers-reduced-motion: reduce` überspringt die Radanimation vollständig. Klapp- und andere UI-Übergänge sind dann ebenfalls deaktiviert oder auf minimale Dauer reduziert. Es gibt keine automatisch startenden Bewegungen.
@@ -276,6 +294,7 @@ Legende: **MUSS** = verpflichtend für das MVP; **SOLL** = verpflichtend, sofern
 | FR-L-06 | MUSS | Einträge können über Buttons um eine Position nach oben oder unten verschoben werden; die Radreihenfolge entspricht der Listenreihenfolge. |
 | FR-L-07 | MUSS | Einträge können im ausgeklappten Zustand gelöscht werden; der Fokus wird gemäß 5.4 gesetzt. |
 | FR-L-08 | MUSS | Die Zustände mit 0, 1 und 24 Einträgen entsprechen der Tabelle in 5.4. |
+| FR-L-09 | MUSS | Eine Werteliste kann in ein mehrzeiliges Textfeld eingefügt und atomar als Einträge übernommen werden; Trennzeichen, Validierung, Farbreihenfolge, Fokus und Sperren entsprechen Abschnitt 5.4. |
 
 ### 6.2 Rad, Zufall und Ergebnis
 
@@ -339,7 +358,7 @@ Legende: **MUSS** = verpflichtend für das MVP; **SOLL** = verpflichtend, sofern
 }
 ```
 
-Nicht persistiert (transient): Rotation in Grad, Menge der ausgeklappten Einträge, aktive Drehung, aktuelles Ergebnis, Speicherbanner, ungültige Feld-Entwürfe. Abgeleitet und nie gespeichert: Gesamtgewicht, Anteile, Segmente, Drehplan.
+Nicht persistiert (transient): Rotation in Grad, Menge der ausgeklappten Einträge, aktive Drehung, aktuelles Ergebnis, Speicherbanner, Entwurf und Fehlermeldung der Werteliste, ungültige Feld-Entwürfe. Abgeleitet und nie gespeichert: Gesamtgewicht, Anteile, Segmente, Drehplan.
 
 Invarianten:
 
@@ -456,6 +475,13 @@ Sonderfall genau ein Eintrag: Es wird kein Drehplan erzeugt; das Rad zeigt einen
 - **Nicht verfügbar:** Wirft schon der Zugriff auf `localStorage` oder `getItem`, startet die App mit Demo-Daten im In-Memory-Betrieb und zeigt den Hinweis.
 - **IDs:** `crypto.randomUUID()`, sofern verfügbar; sonst 16 Zufallsbytes aus `crypto.getRandomValues` als Hex-String. Beide Formen erfüllen das ID-Muster aus Abschnitt 7.1. IDs werden für Einträge und Verlaufseinträge verwendet; ARIA-IDs werden daraus mit festen Suffixen abgeleitet.
 
+### 8.6 Werteliste einfügen
+
+1. Zerlege die Eingabe an `\r\n`, `\n`, `\r`, `,`, `;` und `\t` in Bestandteile; leere Bestandteile werden verworfen.
+2. Kanonisiere jeden Bestandteil mit `canonicalizeLabel` aus Abschnitt 5.3.
+3. Prüfe in dieser Reihenfolge: keine Bestandteile → Fehler `empty`; `entries.length + Bestandteile.length > MAX_ENTRIES` → Fehler `too_many`; dann jeden Bestandteil in Reihenfolge mit den Regeln aus Abschnitt 5.3 gegen die wachsende Gesamtliste (bestehende Einträge plus frühere Bestandteile) → Fehler `too_long` oder `duplicate`. Bei einem Fehler wird nichts übernommen.
+4. Erzeuge für jeden Bestandteil in Reihenfolge eine ID nach Abschnitt 8.5 und einen Eintrag `{ id, label, weight: WEIGHT_DEFAULT, color: pickAutoColor(bisherigeEinträge) }`; füge ihn der wachsenden Eintragsliste hinzu. Das Ergebnis ist die neue Eintragsliste; `history` bleibt unverändert. Eine ungültige oder bereits verwendete ID bricht die Übernahme ab, ohne den Zustand zu ändern.
+
 ## 9. Technische Rahmenbedingungen
 
 ### 9.1 Stack und Auslieferung
@@ -534,14 +560,16 @@ Abhängigkeitsrichtung: `constants` ← alle Module; `state`, `random`, `wheel-m
 | AC-16 | Reduzierte Bewegung | Bei `prefers-reduced-motion: reduce` wird keine Animationsschleife gestartet; Ergebnis, Hervorhebung, Ansage und Verlauf erscheinen unmittelbar nach Auslösen. |
 | AC-17 | Tastatur und Screenreader | Alle Bedienelemente sind in DOM-Reihenfolge per Tab erreichbar; Radios nutzen Pfeiltasten; Fokus ist sichtbar; Fehlermeldungen sind verknüpft; wiederholte identische Gewinner werden erneut angesagt; das SVG hat eine vollständige Beschreibung. |
 | AC-18 | Sicherheit, Netzwerk, Layout | Keine CSP-Verstöße, keine Konsolenfehler, keine Netzwerkanfragen außer den eigenen Dateien; kein `innerHTML` mit Nutzerdaten; bei 320 px, 375 px, 900 px und 1440 px kein horizontales Scrollen und keine überlappenden Bedienelemente. |
+| AC-19 | Werteliste einfügen | Eine gemischte Liste aus Zeilenumbrüchen, Kommas, Semikolons und Tabs (mit Leerraum und leeren Teilen) wird in Reihenfolge angehängt: Gewicht 1, automatische Farben nach 8.1, alle neu eingeklappt, Textfeld geleert, Fokus auf dem Toggle des ersten neuen Eintrags, Ergebnis gelöscht, Verlauf unverändert, sofort gespeichert. |
+| AC-20 | Werteliste ungültig/gesperrt | Leere Eingabe, zu viele Werte, zu lange Werte sowie Duplikate (bestehend oder innerhalb der Liste) werden atomar abgelehnt: Liste unverändert, Entwurf bleibt, `aria-invalid="true"` und verknüpfte Meldung. Während der Drehung und bei 24 Einträgen sind Textfeld und Button deaktiviert und die Übernahme wird im Handler abgewiesen. |
 
 ## 11. Teststrategie
 
 - **Unit-Tests (Node, `node --test`, keine Abhängigkeiten):** alle DOM-freien Module.
-  - `state`: Label-Kanonisierung und -Validierung (leer, Whitespace, 40/41 Codepunkte, Emoji, Duplikate mit Groß-/Kleinschreibung), Gewichtsgrenzen und -typen, maximale Eintragszahl, Standardbezeichnung, Unveränderlichkeit, Reihenfolge, Verlaufskapazität und Momentaufnahmen, Löschen/Ändern ohne Verlaufsänderung.
+  - `state`: Label-Kanonisierung und -Validierung (leer, Whitespace, 40/41 Codepunkte, Emoji, Duplikate mit Groß-/Kleinschreibung), Gewichtsgrenzen und -typen, maximale Eintragszahl, Standardbezeichnung, Unveränderlichkeit, Reihenfolge, Verlaufskapazität und Momentaufnahmen, Löschen/Ändern ohne Verlaufsänderung; Werteliste (Trennzeichen, Kanonisierung, leere Teile, Atomarität, Kapazität, Duplikate bestehend/intern, sequenzielle Farbvergabe, ID-Fehler).
   - `random`: Rejection Sampling mit injizierten Rohwerten und Grenzwerten, `pickWeighted` für alle `r` bei unterschiedlichen Gewichten, Fehler bei leerer Liste/nicht-positivem Maximum, ID-Fallback.
   - `wheel-math`: Segmentgrenzen und Summe 360, Start bei 12 Uhr, Vollkreis-Sonderfall, Drehplan für beliebige `R0` (auch negativ/größer als 360), Zielwinkel liegt für alle erlaubten `f` im Gewinnersegment, `R1 > R0`, mindestens 5 volle Umdrehungen, Normalisierung, Easing-Endpunkte.
   - `storage`: Roundtrip, fehlender Schlüssel, gültige leere Liste, ungültiges JSON, falsche Version, fehlende/ungültige Felder, unbekannte Farbe, doppelte IDs/Bezeichnungen, zu lange Listen, Backup-Aufruf, Backup-Fehler, `getItem`-/`setItem`-Ausnahmen.
-- **Browser-Prüfung (manuell, sofern kein Browser-Automationstool ausdrücklich beauftragt wurde):** Abnahmekriterien AC-01 bis AC-18 in aktuellen Browsern, Tastaturbedienung, Emulation von `prefers-reduced-motion`, Viewports 320/375/900/1440 px, Speicherfehler (z. B. Speicher in den DevTools blockieren, beschädigten Wert setzen), Netzwerk-Tab und CSP-Konsole.
+- **Browser-Prüfung (manuell, sofern kein Browser-Automationstool ausdrücklich beauftragt wurde):** Abnahmekriterien AC-01 bis AC-20 in aktuellen Browsern, Tastaturbedienung, Emulation von `prefers-reduced-motion`, Viewports 320/375/900/1440 px, Speicherfehler (z. B. Speicher in den DevTools blockieren, beschädigten Wert setzen), Netzwerk-Tab und CSP-Konsole.
 - **Statische Prüfung:** Suche nach verbotenen APIs (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, `Math.random`, `console.log`) im Produktivcode; CSP-Meta-Tag vorhanden; keine externen URLs in `index.html`, `styles.css` oder `src/`.
 - Tests, die Zufall oder Zeit benötigen, sind deterministisch (injizierte Funktionen, feste Zeitpunkte) und dürfen nicht flaky sein.

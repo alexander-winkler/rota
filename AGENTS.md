@@ -47,11 +47,12 @@ Bei Widersprüchen nicht raten und nicht stillschweigend abweichen. Wenn eine An
 ### 3.4 DOM, Fokus und Barrierefreiheit
 
 - Fokussierte Elemente dürfen nicht ersetzt werden. Beim Tippen in Bezeichnung oder Gewicht nur Rad, Zusammenfassung und Anteilsanzeige gezielt aktualisieren; die Liste **nicht** neu rendern. Ein ungültiger Entwurf bleibt im Eingabefeld und wird bei `blur`/Enter auf den gespeicherten Wert zurückgesetzt.
-- Strukturelle Änderungen (Hinzufügen, Löschen, Verschieben) dürfen die Liste neu rendern. Fokus danach gezielt wiederherstellen:
+- Strukturelle Änderungen (Hinzufügen, Werteliste übernehmen, Löschen, Verschieben) dürfen die Liste neu rendern. Fokus danach gezielt wiederherstellen:
   - Hinzufügen: Bezeichnungsfeld des neuen Eintrags, Text markiert.
+  - Werteliste übernehmen: Toggle des ersten neu hinzugefügten Eintrags.
   - Löschen: Toggle des nächsten Eintrags, sonst des vorherigen, sonst „Eintrag hinzufügen“.
   - Verschieben: gedrückter Button, falls noch aktiv, sonst der andere Verschieben-Button desselben Eintrags.
-- Klappzustand: Toggle-Button mit `aria-expanded`, gesteuerter Bereich mit `hidden`; beim Laden alles eingeklappt; neuer Eintrag ausgeklappt; nicht persistieren.
+- Klappzustand: Toggle-Button mit `aria-expanded`, gesteuerter Bereich mit `hidden`; beim Laden alles eingeklappt; einzeln neu angelegter Eintrag ausgeklappt, über die Werteliste hinzugefügte Einträge eingeklappt; nicht persistieren.
 - Barrierefreiheit ist Teil jeder Änderung, nicht Nacharbeit: semantisches HTML, sichtbarer Fokus, 44-px-Ziele, Kontraste gemäß `SPEC.md`, deutsche zugängliche Namen, keine Information nur über Farbe, keine Fokusfallen, keine globalen Tastenkürzel.
 - Übergänge und Klapp-Animationen unter `prefers-reduced-motion` deaktivieren.
 
@@ -142,10 +143,10 @@ Es gibt bewusst keinen Lint-, Typecheck- oder Build-Befehl, solange keine entspr
 Die App über `http://localhost:4173` laden. Mindestens prüfen, soweit betroffen:
 
 - **Konsole/Netzwerk:** keine Fehler, keine CSP-Verstöße, keine externen Requests.
-- **Kernablauf:** Demo-Einträge, Hinzufügen (Fokus im Bezeichnungsfeld), Einklappen, Bearbeiten, Umsortieren, Löschen, Drehen, Ergebnis, Verlauf, Neuladen.
+- **Kernablauf:** Demo-Einträge, Hinzufügen (Fokus im Bezeichnungsfeld), Werteliste übernehmen (Trenner, Fehlermeldungen, Fokus), Einklappen, Bearbeiten, Umsortieren, Löschen, Drehen, Ergebnis, Verlauf, Neuladen.
 - **Sperre:** Während der Drehung sind Listenänderungen und ein erneutes Drehen nicht auslösbar; Fokus bleibt auf „Drehen“; Ansage erst am Ende.
 - **Reduzierte Bewegung:** In den DevTools `prefers-reduced-motion: reduce` emulieren; Ergebnis erscheint ohne Animation.
-- **Tastatur:** Kompletter Durchlauf nur mit Tab/Shift+Tab/Enter/Leertaste/Pfeiltasten; Fokus immer sichtbar; nach Hinzufügen/Löschen/Verschieben gemäß `SPEC.md` 5.4.
+- **Tastatur:** Kompletter Durchlauf nur mit Tab/Shift+Tab/Enter/Leertaste/Pfeiltasten; Fokus immer sichtbar; nach Hinzufügen/Werteliste/Löschen/Verschieben gemäß `SPEC.md` 5.4.
 - **Screenreader-Struktur:** `aria-expanded`/`hidden` synchron, SVG-Beschreibung vorhanden, Fehlermeldungen verknüpft, Live-Bereich vorhanden.
 - **Layout:** Viewports 320 px, 375 px, 900 px und 1440 px; kein horizontales Scrollen, keine überlappenden Elemente, Rad vollständig sichtbar.
 - **Speicher:** Einträge anlegen und neu laden; `localStorage` in den DevTools blockieren bzw. `rota.state.v1` beschädigen und Verhalten gemäß `SPEC.md` 5.7/8.5 prüfen.

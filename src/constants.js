@@ -34,6 +34,14 @@ export const LABEL_ERROR = Object.freeze({
   DUPLICATE: 'duplicate',
 });
 
+export const VALUE_LIST_ERROR = Object.freeze({
+  EMPTY: 'value_list_empty',
+  TOO_MANY: 'value_list_too_many',
+  TOO_LONG: LABEL_ERROR.TOO_LONG,
+  DUPLICATE: LABEL_ERROR.DUPLICATE,
+  FAILED: 'value_list_failed',
+});
+
 export const COLOR_PALETTE = Object.freeze(
   [
     { id: 'coral', name: 'Koralle', hex: '#FF8A80' },
@@ -64,6 +72,12 @@ export const DEMO_ENTRIES = Object.freeze(
   ].map((entry) => Object.freeze(entry)),
 );
 
+const LABEL_ERROR_MESSAGES = Object.freeze({
+  [LABEL_ERROR.EMPTY]: 'Bezeichnung darf nicht leer sein.',
+  [LABEL_ERROR.TOO_LONG]: 'Bezeichnung darf höchstens 40 Zeichen lang sein.',
+  [LABEL_ERROR.DUPLICATE]: 'Bezeichnung muss eindeutig sein.',
+});
+
 export const TEXT = Object.freeze({
   spin: 'Drehen',
   wonPrefix: 'Gewonnen: ',
@@ -80,10 +94,13 @@ export const TEXT = Object.freeze({
   storageCorruptBackupSaved:
     'Der gespeicherte Stand konnte nicht gelesen werden. Der alte Stand wurde als Backup gesichert; es wurde mit Beispieldaten begonnen.',
   dismissNotice: 'Hinweis schließen',
-  labelErrors: Object.freeze({
-    [LABEL_ERROR.EMPTY]: 'Bezeichnung darf nicht leer sein.',
-    [LABEL_ERROR.TOO_LONG]: 'Bezeichnung darf höchstens 40 Zeichen lang sein.',
-    [LABEL_ERROR.DUPLICATE]: 'Bezeichnung muss eindeutig sein.',
+  labelErrors: LABEL_ERROR_MESSAGES,
+  valueListErrors: Object.freeze({
+    [VALUE_LIST_ERROR.EMPTY]: 'Bitte mindestens eine Bezeichnung einfügen.',
+    [VALUE_LIST_ERROR.TOO_MANY]: 'Es können höchstens 24 Einträge angelegt werden.',
+    [VALUE_LIST_ERROR.TOO_LONG]: LABEL_ERROR_MESSAGES[LABEL_ERROR.TOO_LONG],
+    [VALUE_LIST_ERROR.DUPLICATE]: LABEL_ERROR_MESSAGES[LABEL_ERROR.DUPLICATE],
+    [VALUE_LIST_ERROR.FAILED]: 'Die Werteliste konnte nicht übernommen werden.',
   }),
   weightError: 'Gewicht muss eine ganze Zahl von 1 bis 100 sein.',
 });
