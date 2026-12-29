@@ -17,6 +17,7 @@ import {
   addHistory,
   clearHistory,
   createDemoState,
+  deleteEntries,
   deleteEntry,
   getEntry,
   moveEntry,
@@ -41,6 +42,8 @@ const dom = {
   liveStatus: document.getElementById('live-status'),
   entryCount: document.getElementById('entry-count'),
   addButton: document.getElementById('add-button'),
+  deleteEntriesButton: document.getElementById('delete-entries-button'),
+  deleteModeHint: document.getElementById('delete-mode-hint'),
   listLimitHint: document.getElementById('list-limit-hint'),
   emptyState: document.getElementById('empty-state'),
   valueListInput: document.getElementById('value-list-input'),
@@ -63,6 +66,8 @@ const ui = {
   rotationDeg: 0,
   activeSpin: null,
   result: null,
+  deleteMode: false,
+  deleteCandidates: new Set(),
   storageMode: 'persistent',
   noticeKeys: new Set(),
   announceFrameId: 0,
@@ -117,6 +122,12 @@ function createSwatch(colorId) {
 
 function getToggleLabel(entry, shareText, expanded) {
   return `Eintrag ${entry.label}, ${shareText}, ${expanded ? 'einklappen' : 'ausklappen'}`;
+}
+
+function getCandidateToggleLabel(entry, shareText, isCandidate) {
+  return `Eintrag ${entry.label}, ${shareText}, ${
+    isCandidate ? 'Löschkandidat' : 'nicht zum Löschen ausgewählt'
+  }`;
 }
 
 function getMoveLabel(entry, direction, position) {
@@ -330,8 +341,9 @@ function updateSpinAvailability() {
   }
 }
 
-function createEntryElement(entry, index, total, shareText, expanded) {
+function createEntryElement(entry, index, total, shareText, expanded, isCandidate) {
   const locked = ui.activeSpin !== null;
+  const deleteMode = ui.deleteMode;
   const toggleId = `entry-toggle-${entry.id}`;
   const panelId = `entry-panel-${entry.id}`;
   const labelInputId = `entry-label-${entry.id}`;
@@ -345,21 +357,29 @@ function createEntryElement(entry, index, total, shareText, expanded) {
   });
   item.dataset.entryId = entry.id;
 
+  const toggleAttrs = {
+    type: 'button',
+    id: toggleId,
+    'data-action': deleteMode ? 'candidate' : 'toggle',
+    'aria-label': deleteMode
+      ? getCandidateToggleLabel(entry, shareText, isCandidate)
+      : getToggleLabel(entry, shareText, expanded),
+  };
+  if (deleteMode) {
+    toggleAttrs['aria-pressed'] = String(isCandidate);
+  } else {
+    toggleAttrs['aria-expanded'] = String(expanded);
+    toggleAttrs['aria-controls'] = panelId;
+  }
+
   const toggle = createElement('button', {
     className: 'entry__toggle',
-    attrs: {
-      type: 'button',
-      id: toggleId,
-      'data-action': 'toggle',
-      'aria-expanded': String(expanded),
-      'aria-controls': panelId,
-      'aria-label': getToggleLabel(entry, shareText, expanded),
-    },
+    attrs: toggleAttrs,
   });
   toggle.disabled = locked;
   toggle.append(
     createElement('span', {
-      className: 'entry__chevron',
+      className: deleteMode ? 'entry__candidate-dot' : 'entry__chevron',
       attrs: { 'aria-hidden': 'true' },
     }),
     createSwatch(entry.color),
@@ -386,7 +406,7 @@ function createEntryElement(entry, index, total, shareText, expanded) {
       'aria-labelledby': toggleId,
     },
   });
-  panel.hidden = !expanded;
+  panel.hidden = !expanded || deleteMode;
 
   const labelField = createElement('div', { className: 'entry__field' });
   const labelInput = createElement('input', {
@@ -541,19 +561,25 @@ function renderList() {
   const count = state.entries.length;
   const segments = computeSegments(state.entries);
   const locked = ui.activeSpin !== null;
+  const deleteMode = ui.deleteMode;
 
   dom.entryCount.textContent = `${count} ${count === 1 ? 'Eintrag' : 'Einträge'}`;
-  const addLocked = locked || count >= MAX_ENTRIES;
+  const listEditLocked = locked || deleteMode;
+  const addLocked = listEditLocked || count >= MAX_ENTRIES;
   dom.addButton.disabled = addLocked;
   dom.valueListInput.disabled = addLocked;
   dom.valueListButton.disabled = addLocked;
+  dom.deleteEntriesButton.disabled = locked || count === 0;
+  dom.deleteEntriesButton.setAttribute('aria-pressed', String(deleteMode));
+  dom.deleteModeHint.hidden = !deleteMode;
   dom.listLimitHint.textContent = TEXT.maxEntriesHint;
   dom.listLimitHint.hidden = count < MAX_ENTRIES;
   dom.emptyState.hidden = count !== 0;
   dom.entryList.replaceChildren();
 
   state.entries.forEach((entry, index) => {
-    const expanded = ui.expandedIds.has(entry.id);
+    const expanded = !deleteMode && ui.expandedIds.has(entry.id);
+    const isCandidate = deleteMode && ui.deleteCandidates.has(entry.id);
     dom.entryList.append(
       createEntryElement(
         entry,
@@ -561,6 +587,7 @@ function renderList() {
         count,
         formatPercent(segments[index].share),
         expanded,
+        isCandidate,
       ),
     );
   });
@@ -654,7 +681,7 @@ function getEntryContext(target) {
 }
 
 function handleLabelInput(input) {
-  if (ui.activeSpin) return;
+  if (ui.activeSpin || ui.deleteMode) return;
   const context = getEntryContext(input);
   if (!context) return;
 
@@ -676,7 +703,7 @@ function handleLabelInput(input) {
 }
 
 function handleWeightInput(input) {
-  if (ui.activeSpin) return;
+  if (ui.activeSpin || ui.deleteMode) return;
   const context = getEntryContext(input);
   if (!context) return;
 
@@ -694,7 +721,7 @@ function handleWeightInput(input) {
 }
 
 function handleColorChange(input) {
-  if (ui.activeSpin || !input.checked) return;
+  if (ui.activeSpin || ui.deleteMode || !input.checked) return;
   const context = getEntryContext(input);
   if (!context) return;
 
@@ -735,12 +762,12 @@ function clearValueListError() {
 }
 
 function handleValueListInput() {
-  if (ui.activeSpin) return;
+  if (ui.activeSpin || ui.deleteMode) return;
   clearValueListError();
 }
 
 function handleValueListSubmit() {
-  if (ui.activeSpin || state.entries.length >= MAX_ENTRIES) return;
+  if (ui.activeSpin || ui.deleteMode || state.entries.length >= MAX_ENTRIES) return;
 
   const result = addEntriesFromList(state, dom.valueListInput.value, createId);
   if (!result.ok) {
@@ -761,6 +788,7 @@ function handleValueListSubmit() {
    -------------------------------------------------------------------------- */
 
 function handleToggle(entryId, item, toggle) {
+  if (ui.deleteMode) return;
   const entry = getEntry(state, entryId);
   if (!entry) return;
 
@@ -781,8 +809,63 @@ function handleToggle(entryId, item, toggle) {
   if (panel) panel.hidden = !expanded;
 }
 
+function handleCandidateToggle(entryId, toggle) {
+  if (ui.activeSpin || !ui.deleteMode) return;
+
+  const entry = getEntry(state, entryId);
+  if (!entry) return;
+
+  const isCandidate = !ui.deleteCandidates.has(entryId);
+  if (isCandidate) {
+    ui.deleteCandidates.add(entryId);
+  } else {
+    ui.deleteCandidates.delete(entryId);
+  }
+
+  const shareText =
+    toggle.querySelector('[data-role="summary-share"]')?.textContent ?? '';
+  toggle.setAttribute('aria-pressed', String(isCandidate));
+  toggle.setAttribute('aria-label', getCandidateToggleLabel(entry, shareText, isCandidate));
+}
+
+function handleDeleteEntries() {
+  if (ui.activeSpin) return;
+
+  if (!ui.deleteMode) {
+    if (state.entries.length === 0) return;
+
+    ui.deleteMode = true;
+    ui.deleteCandidates.clear();
+    for (const entry of state.entries) {
+      ui.deleteCandidates.add(entry.id);
+    }
+    ui.expandedIds.clear();
+    renderList();
+    return;
+  }
+
+  const nextState = deleteEntries(state, [...ui.deleteCandidates]);
+  const deletedAny = nextState !== state;
+  ui.deleteMode = false;
+  ui.deleteCandidates.clear();
+
+  if (deletedAny) {
+    if (nextState.entries.length < MIN_ENTRIES_TO_SPIN) {
+      ui.rotationDeg = 0;
+    }
+    applyListStateChange(nextState, { rebuildList: true });
+    const focusTarget =
+      dom.entryList.querySelector('.entry__toggle') ?? dom.addButton;
+    focusTarget.focus();
+    return;
+  }
+
+  renderList();
+  dom.deleteEntriesButton.focus();
+}
+
 function handleAdd() {
-  if (ui.activeSpin || state.entries.length >= MAX_ENTRIES) return;
+  if (ui.activeSpin || ui.deleteMode || state.entries.length >= MAX_ENTRIES) return;
 
   const entryId = createId();
   const nextState = addEntry(state, entryId);
@@ -801,7 +884,7 @@ function handleAdd() {
 }
 
 function handleDelete(entryId) {
-  if (ui.activeSpin) return;
+  if (ui.activeSpin || ui.deleteMode) return;
 
   const indexBefore = state.entries.findIndex((entry) => entry.id === entryId);
   if (indexBefore === -1) return;
@@ -827,7 +910,7 @@ function handleDelete(entryId) {
 }
 
 function handleMove(entryId, direction) {
-  if (ui.activeSpin) return;
+  if (ui.activeSpin || ui.deleteMode) return;
 
   const indexBefore = state.entries.findIndex((entry) => entry.id === entryId);
   if (indexBefore === -1) return;
@@ -870,6 +953,11 @@ function handleListClick(event) {
   const entryId = item.dataset.entryId;
   const action = button.dataset.action;
   if (ui.activeSpin) return;
+
+  if (action === 'candidate') {
+    handleCandidateToggle(entryId, button);
+    return;
+  }
 
   if (action === 'toggle') {
     handleToggle(entryId, item, button);
@@ -1030,6 +1118,7 @@ function renderAll() {
 function bindEvents() {
   dom.spinButton.addEventListener('click', startSpin);
   dom.addButton.addEventListener('click', handleAdd);
+  dom.deleteEntriesButton.addEventListener('click', handleDeleteEntries);
   dom.valueListButton.addEventListener('click', handleValueListSubmit);
   dom.valueListInput.addEventListener('input', handleValueListInput);
   dom.clearHistoryButton.addEventListener('click', handleClearHistory);

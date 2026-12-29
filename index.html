@@ -58,10 +58,26 @@
             <h2 id="list-heading" class="section-title">Einträge</h2>
             <p id="entry-count" class="meta">0 Einträge</p>
           </div>
-          <button id="add-button" class="button button--secondary" type="button">
-            Eintrag hinzufügen
-          </button>
+          <div class="list-actions">
+            <button id="add-button" class="button button--secondary" type="button">
+              Eintrag hinzufügen
+            </button>
+            <button
+              id="delete-entries-button"
+              class="button button--danger"
+              type="button"
+              aria-pressed="false"
+              aria-describedby="delete-mode-hint"
+              disabled
+            >
+              Einträge löschen
+            </button>
+          </div>
         </div>
+        <p id="delete-mode-hint" class="hint" hidden>
+          Klicke auf einen Eintrag, um ihn als Löschkandidat ab- oder wieder auszuwählen.
+          Erneutes Klicken auf „Einträge löschen“ löscht die Kandidaten.
+        </p>
         <p id="list-limit-hint" class="hint" hidden></p>
         <div class="value-list">
           <label class="field-label" for="value-list-input">Werteliste einfügen</label>

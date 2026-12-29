@@ -276,6 +276,18 @@ export function deleteEntry(state, entryId) {
   return { ...state, entries: state.entries.filter((entry) => entry.id !== entryId) };
 }
 
+export function deleteEntries(state, entryIds) {
+  if (!Array.isArray(entryIds) || entryIds.length === 0) return state;
+
+  const ids = new Set(entryIds.filter((entryId) => typeof entryId === 'string'));
+  if (ids.size === 0) return state;
+
+  const entries = state.entries.filter((entry) => !ids.has(entry.id));
+  if (entries.length === state.entries.length) return state;
+
+  return { ...state, entries };
+}
+
 export function moveEntry(state, entryId, direction) {
   if (direction !== -1 && direction !== 1) return state;
 

@@ -304,6 +304,12 @@ h1 {
   margin-bottom: 1rem;
 }
 
+.list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .section-title {
   margin: 0;
   font-size: 1.35rem;
@@ -454,6 +460,13 @@ h1 {
 .button--danger:hover:not(:disabled):not([aria-disabled='true']) {
   border-color: var(--color-danger);
   background: var(--color-danger-soft);
+}
+
+.button--danger[aria-pressed='true'],
+.button--danger[aria-pressed='true']:hover:not(:disabled):not([aria-disabled='true']) {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: var(--color-on-dark);
 }
 
 .button--spin {
@@ -680,6 +693,19 @@ h1 {
   transform: rotate(45deg);
   transform-origin: 50% 50%;
   transition: transform 180ms ease;
+}
+
+.entry__candidate-dot {
+  width: 0.85rem;
+  height: 0.85rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-danger);
+  box-shadow: 0 0 0 2px var(--color-on-dark);
+}
+
+.entry__toggle[aria-pressed='false'] .entry__candidate-dot {
+  visibility: hidden;
 }
 
 .entry__toggle[aria-expanded='true'] .entry__chevron {

@@ -2,7 +2,7 @@
 
 | Merkmal | Wert |
 | --- | --- |
-| Version | 1.1 (MVP + Werteliste) |
+| Version | 1.2 (MVP + Werteliste + Mehrfachlöschung) |
 | Datum | 2026-12-29 |
 | Status | Umsetzungsreif |
 | Oberfläche | Deutsch (`lang="de"`) |
@@ -33,6 +33,7 @@ Diese Annahmen lösen bewusst mehrdeutige Formulierungen auf:
 4. Es gibt genau **eine Liste** und keine Kategorien oder mehrere Räder.
 5. Die Oberfläche ist **deutschsprachig** und nicht für Internationalisierung ausgelegt.
 6. „Werteliste einfügen“ importiert mehrere Bezeichnungen auf einmal aus einem mehrzeiligen Textfeld. Bestandteile werden durch Zeilenumbrüche, Kommas, Semikolons oder Tabs getrennt; leere Bestandteile werden ignoriert. Es gibt keine CSV-Anführungszeichen, Escape-Sequenzen oder Spaltenzuordnung.
+7. „Einträge löschen“ ist ein zweistufiger Löschmodus: Der erste Klick markiert alle vorhandenen Einträge als Löschkandidaten (Standard), ein Klick auf einen Eintrag wechselt dessen Kandidatenstatus, und der zweite Klick auf „Einträge löschen“ löscht die verbliebenen Kandidaten. Der Modus und die Kandidatenmenge sind transient.
 
 Änderungen an diesen Annahmen sind Produktentscheidungen und erfordern eine Aktualisierung dieser Spezifikation.
 
@@ -42,6 +43,7 @@ Diese Annahmen lösen bewusst mehrdeutige Formulierungen auf:
 
 - Klappliste mit 0 bis 24 Einträgen: hinzufügen, ein-/ausklappen, umbenennen, Gewicht ändern, Farbe wählen, nach oben/unten verschieben, löschen.
 - Werteliste einfügen: mehrere Bezeichnungen auf einmal aus einem Textfeld übernehmen (atomar, bis zur Höchstzahl 24).
+- Mehrfachlöschung: „Einträge löschen“ markiert alle Einträge als Löschkandidaten mit rotem Punkt; Klicken auf einzelne Einträge ändert den Kandidatenstatus, erneutes Klicken löscht die verbliebenen Kandidaten.
 - Live-Vorschau: Das Rad zeigt alle Einträge in Listenreihenfolge, mit proportionalen Segmenten und automatisch vergebenen, unterscheidbaren Farben.
 - Gewichtete Zufallsziehung mit kryptografisch sicherer Zufallsquelle.
 - Animiertes Drehen per Knopfdruck, Gewinneranzeige, Hervorhebung und Ansage.
@@ -60,6 +62,7 @@ Diese Annahmen lösen bewusst mehrdeutige Formulierungen auf:
 - Ausschlussmodus („Gewinner entfernen“), Turniermodus, Bestenlisten.
 - Internationalisierung, Dark Mode, PWA/Offline-Installation, Analysen/Tracking.
 - Bearbeiten während einer laufenden Drehung.
+- Papierkorb, Rückgängig-Funktion oder Wiederherstellen gelöschter Einträge.
 
 ### 3.3 Spätere Erweiterungen (KANN)
 
@@ -78,6 +81,8 @@ Import/Export als JSON, eigene Farben, Mehrfachlisten, Teilen-Links, Sound, Auss
 | Ergebnis | Der Gewinner der letzten Drehung, solange keine Listenänderung und keine neue Drehung erfolgt ist. |
 | Verlauf | Gespeicherte Momentaufnahmen der letzten 20 Gewinner, neueste zuerst. |
 | Werteliste | Mehrzeilige Texteingabe mit mehreren Bezeichnungen, getrennt durch Zeilenumbruch, Komma, Semikolon oder Tab. |
+| Löschmodus | Temporärer Auswahlzustand nach dem ersten Klick auf „Einträge löschen“, in dem Einträge als Löschkandidaten markiert oder abgewählt werden. |
+| Löschkandidat | Eintrag, der im Löschmodus durch einen roten Punkt markiert ist und beim erneuten Klick auf „Einträge löschen“ gelöscht wird. |
 
 ## 5. Nutzererlebnis
 
@@ -87,7 +92,7 @@ Die Seite besteht aus vier Bereichen in dieser DOM-Reihenfolge:
 
 1. **Kopfzeile:** Titel „Glücksrad“, kurze Erklärung, Hinweis „Alles bleibt in deinem Browser.“
 2. **Radbereich:** Rad, Zeiger, Button „Drehen“, Hinweis bei zu wenigen Einträgen, Ergebnisbereich, Statusmeldung für Screenreader.
-3. **Listenbereich:** Überschrift „Einträge“ mit Anzahl, Button „Eintrag hinzufügen“, Bereich „Werteliste einfügen“ mit Textfeld und Button „Liste übernehmen“, Klappliste, Leerzustände.
+3. **Listenbereich:** Überschrift „Einträge“ mit Anzahl, Aktionen „Eintrag hinzufügen“ und „Einträge löschen“, Bereich „Werteliste einfügen“ mit Textfeld und Button „Liste übernehmen“, Klappliste, Leerzustände. Im Löschmodus erscheint ein Hinweis zur Auswahl der Löschkandidaten.
 4. **Verlaufsbereich:** Überschrift „Verlauf“, Button „Verlauf leeren“, Liste der letzten Gewinner, Leerzustand.
 
 Hinweise zu Speicherproblemen erscheinen als nicht blockierender Banner direkt unter der Kopfzeile.
@@ -177,6 +182,15 @@ Das Datenmodell enthält ausschließlich gültige Werte. Ungültige Eingaben exi
 - Bei gültiger Eingabe werden die Einträge in der Reihenfolge der Bestandteile ans Listenende angehängt. Jeder neue Eintrag erhält Gewicht 1 und eine automatisch vergebene Farbe nach Abschnitt 8.1; die Farbvergabe berücksichtigt dabei jeweils die bereits bestehende Liste einschließlich der vorher im selben Vorgang angelegten Einträge. Neue Einträge sind eingeklappt. Das Textfeld wird geleert, Fehlermeldung und `aria-invalid` werden entfernt, das Ergebnis wird gelöscht, der Verlauf bleibt unverändert, und der Zustand wird sofort gespeichert. Der Fokus liegt danach auf dem Toggle des ersten neu hinzugefügten Eintrags.
 - Bei 24 Einträgen sind Textfeld und Button „Liste übernehmen“ nativ deaktiviert; der Hinweis „Maximal 24 Einträge.“ ist sichtbar. Während einer aktiven Drehung sind beide ebenfalls nativ deaktiviert, und der Handler weist die Übernahme zusätzlich ab.
 
+**Einträge löschen (Mehrfachauswahl):**
+
+- Der Button „Einträge löschen“ steht im Listenbereich und ist destruktiv gestaltet. Bei 0 Einträgen und während einer aktiven Drehung ist er nativ deaktiviert; der Klick-Handler prüft den Zustand zusätzlich. Im Normalzustand trägt er `aria-pressed="false"` und verweist über `aria-describedby` auf den Modus-Hinweis.
+- Erster Klick (außerhalb des Löschmodus): aktiviert den Löschmodus. Alle zu diesem Zeitpunkt vorhandenen Einträge sind standardmäßig Löschkandidaten; alle Einträge werden eingeklappt. Der Button erhält `aria-pressed="true"`, der Hinweis „Klicke auf einen Eintrag, um ihn als Löschkandidat ab- oder wieder auszuwählen. Erneutes Klicken auf „Einträge löschen“ löscht die Kandidaten.“ wird sichtbar. „Eintrag hinzufügen“, Werteliste-Feld und „Liste übernehmen“ sind deaktiviert; die Handler weisen Listenänderungen zusätzlich ab.
+- Im Löschmodus zeigt jede Zeile statt des Chevrons einen roten Punkt (dekorativ, `aria-hidden="true"`), der genau dann sichtbar ist, wenn der Eintrag Löschkandidat ist. Die Zeile ist ein Button mit `aria-pressed` (`true` für Löschkandidat, `false` sonst) und zugänglichem Namen, der den Status enthält („Löschkandidat“ bzw. „nicht zum Löschen ausgewählt“). Die Formularbereiche sind eingeklappt und nicht bedienbar; die Zeile klappt im Löschmodus nicht auf.
+- Ein Klick auf eine Zeile wechselt den Kandidatenstatus: Ein Löschkandidat verliert den roten Punkt, ein nicht markierter Eintrag wird wieder Löschkandidat. `aria-pressed` und zugänglicher Name werden aktualisiert; der Fokus bleibt auf der Zeile.
+- Zweiter Klick auf „Einträge löschen“ (im Löschmodus): löscht alle aktuellen Löschkandidaten in einer Zustandsänderung, ohne Bestätigungsdialog. Der Verlauf bleibt unverändert, das Ergebnis wird gelöscht, die Rotation wird bei weniger als 2 verbleibenden Einträgen auf 0° zurückgesetzt, Rad und Liste werden aktualisiert und der Zustand sofort gespeichert. Der Löschmodus endet, die Kandidatenmenge wird geleert und alle verbleibenden Einträge sind eingeklappt. Fokus: Toggle des ersten verbleibenden Eintrags; bei leerer Liste „Eintrag hinzufügen“. Sind keine Kandidaten markiert, wird nichts gelöscht, der Modus endet und der Fokus bleibt auf „Einträge löschen“.
+- Der Löschmodus und die Kandidatenmenge sind transient und werden nicht gespeichert. Beim Neuladen startet die Liste im Normalzustand. Wird während des Löschmodus gedreht, bleibt der Modus mit unveränderter Kandidatenmenge erhalten; während der aktiven Drehung sind auch „Einträge löschen“ und die Kandidaten-Zeilen deaktiviert, und die Handler weisen Änderungen ab.
+
 **Löschen:**
 
 - Entfernt den Eintrag sofort ohne Bestätigungsdialog (die Aktion ist nur im ausgeklappten Bereich erreichbar).
@@ -194,7 +208,7 @@ Das Datenmodell enthält ausschließlich gültige Werte. Ungültige Eingaben exi
 
 | Einträge | Rad | Drehen-Button | Hinweis |
 | --- | --- | --- | --- |
-| 0 | Platzhalterkreis mit „Noch keine Einträge“; keine Segmente | deaktiviert | „Füge mindestens zwei Einträge hinzu.“ |
+| 0 | Platzhalterkreis mit „Noch keine Einträge“; keine Segmente | deaktiviert | „Füge mindestens zwei Einträge hinzu.“; „Einträge löschen“ deaktiviert |
 | 1 | Vollkreis in der Farbe des Eintrags, Bezeichnung mittig | deaktiviert | „Mindestens 2 Einträge zum Drehen.“ |
 | 2–23 | Segmente nach Gewicht | aktiv (außer während Drehung) | – |
 | 24 | Segmente nach Gewicht | aktiv (außer während Drehung) | „Maximal 24 Einträge.“; „Eintrag hinzufügen“ sowie Werteliste deaktiviert |
@@ -216,7 +230,7 @@ Eine Drehung läuft so ab:
 
 1. Der Button „Drehen“ ist nur auslösbar, wenn mindestens 2 Einträge existieren und keine aktive Drehung läuft. Voraussetzungen werden zusätzlich im Handler geprüft.
 2. Die App erstellt eine Momentaufnahme der Einträge, wählt den Gewinner gewichtet aus (Abschnitt 8.2) und berechnet den Drehplan (Abschnitt 8.3).
-3. Die aktive Drehung beginnt: Das bisherige Ergebnis und die Hervorhebung verschwinden, der Live-Bereich wird geleert. Der Fokus wird explizit auf „Drehen“ gesetzt, falls er nicht schon dort liegt. Der Button „Drehen“ erhält `aria-disabled="true"` (nicht das native `disabled`-Attribut, damit der Fokus erhalten bleibt) und das Rad `aria-busy="true"`. Alle Bedienelemente der Liste (Hinzufügen, Werteliste-Feld, „Liste übernehmen“, Klapp-Toggles, Eingabefelder, Farb-Radios, Verschieben, Löschen) werden nativ deaktiviert und die Befehle zusätzlich im Handler abgewiesen. Der Fokus bleibt auf „Drehen“.
+3. Die aktive Drehung beginnt: Das bisherige Ergebnis und die Hervorhebung verschwinden, der Live-Bereich wird geleert. Der Fokus wird explizit auf „Drehen“ gesetzt, falls er nicht schon dort liegt. Der Button „Drehen“ erhält `aria-disabled="true"` (nicht das native `disabled`-Attribut, damit der Fokus erhalten bleibt) und das Rad `aria-busy="true"`. Alle Bedienelemente der Liste (Hinzufügen, „Einträge löschen“, Werteliste-Feld, „Liste übernehmen“, Klapp- bzw. Kandidaten-Zeilen, Eingabefelder, Farb-Radios, Verschieben, Löschen) werden nativ deaktiviert und die Befehle zusätzlich im Handler abgewiesen. Der Fokus bleibt auf „Drehen“.
 4. Die Animation läuft gemäß Abschnitt 8.4. Währenddessen werden keine Gewinneransagen gemacht und der Live-Bereich nicht verändert.
 5. Nach Abschluss: Die Rotation wird auf `R1 mod 360` normalisiert und das Rad neu gezeichnet. Das Gewinnersegment wird hervorgehoben. Der Ergebnisbereich zeigt „Gewonnen: {Bezeichnung}“ mit dem Farbpunkt des Gewinners. Die Ansage erfolgt genau einmal über den Live-Bereich, der dafür in einem folgenden Frame bzw. Task befüllt wird. Der Verlauf erhält einen neuen Eintrag. Die Sperre wird aufgehoben; der Fokus bleibt auf „Drehen“.
 6. Bei `prefers-reduced-motion: reduce` werden die Animationsschritte übersprungen; Schritt 5 tritt unmittelbar ein. Die Entscheidung wird bei jedem Start einer Drehung neu getroffen.
@@ -240,6 +254,7 @@ Details zum Schema und zur Wiederherstellung stehen in Abschnitt 8.5. Nutzererle
 
 - Bei fehlendem Speicherstand startet die App mit vier Demo-Einträgen (Pizza, Sushi, Burger, Salat) und leerem Verlauf.
 - Eine gültige gespeicherte leere Liste bleibt leer und wird nicht durch Demo-Daten ersetzt.
+- Löschmodus und Kandidatenmenge werden nicht gespeichert; nach dem Neuladen ist die Liste im Normalzustand.
 - Ist `localStorage` nicht verfügbar oder schlägt das Speichern fehl, bleibt die App voll funktionsfähig (nur für diese Sitzung). Ein nicht blockierender, schließbarer Banner erklärt: „Speichern in diesem Browser nicht verfügbar – Änderungen gehen beim Neuladen verloren.“ Der Banner erscheint höchstens einmal pro Sitzung.
 - Ist der gespeicherte Stand beschädigt oder hat er ein unbekanntes Format, wird der Rohwert nach Möglichkeit als Backup gesichert, die App startet mit Demo-Daten und zeigt einen schließbaren Hinweis. Der Banner nennt keinen Rohinhalt.
 - Speicherfehler führen nie zu einer unbehandelten Exception oder einem unbedienbaren Zustand.
@@ -248,11 +263,11 @@ Details zum Schema und zur Wiederherstellung stehen in Abschnitt 8.5. Nutzererle
 
 Ziel ist WCAG 2.2 AA für die umgesetzten Funktionen.
 
-- **Semantik:** `header`, `main`, Abschnitte mit `aria-labelledby`; Liste als `<ul>`/`<li>`; echte Buttons; Rad als `role="img"` mit Beschreibung; Rad-Zeiger dekorativ.
+- **Semantik:** `header`, `main`, Abschnitte mit `aria-labelledby`; Liste als `<ul>`/`<li>`; echte Buttons (im Löschmodus mit `aria-pressed`); Rad als `role="img"` mit Beschreibung; Rad-Zeiger dekorativ.
 - **Tastatur:** Alle Funktionen sind per Tastatur erreichbar (Tab, Enter/Leertaste, native Radio-Pfeiltasten, Zahleneingabe). Keine globalen Tastenkürzel, die Eingaben abfangen. Keine Fokusfallen. Fokusreihenfolge folgt der DOM-Reihenfolge.
-- **Fokus:** Immer sichtbarer Fokusring (`:focus-visible`) mit mindestens 3:1 Kontrast; Fokus wird nie durch ein `disabled`-Attribut des gerade fokussierten Elements verworfen. Fokusregeln nach Hinzufügen, Löschen und Verschieben siehe 5.4; nach der Übernahme einer Werteliste liegt der Fokus auf dem Toggle des ersten neu hinzugefügten Eintrags.
-- **Ansagen:** Genau ein persistenter Live-Bereich (`role="status"`, `aria-live="polite"`, `aria-atomic="true"`) für Gewinneransagen. Er wird zu Beginn einer Drehung geleert und erst nach Abschluss genau einmal befüllt; keine Live-Updates während der Animation. Feldfehlermeldungen sind über `aria-describedby` verknüpft; `aria-invalid` wird gesetzt.
-- **Farben:** Text und Hintergrund haben mindestens 4,5:1 Kontrast, Bedienelemente und Fokusindikatoren mindestens 3:1. Informationen hängen nie allein von der Farbe ab (Bezeichnung, Prozentwert, Radio-Zustand, Hervorhebung per Kontur).
+- **Fokus:** Immer sichtbarer Fokusring (`:focus-visible`) mit mindestens 3:1 Kontrast; Fokus wird nie durch ein `disabled`-Attribut des gerade fokussierten Elements verworfen. Fokusregeln nach Hinzufügen, Löschen und Verschieben siehe 5.4; nach der Übernahme einer Werteliste liegt der Fokus auf dem Toggle des ersten neu hinzugefügten Eintrags. Im Löschmodus bleibt der Fokus beim Umschalten eines Kandidaten auf der Zeile; nach der Mehrfachlöschung gilt die Fokusregel aus 5.4.
+- **Ansagen:** Genau ein persistenter Live-Bereich (`role="status"`, `aria-live="polite"`, `aria-atomic="true"`) für Gewinneransagen. Er wird zu Beginn einer Drehung geleert und erst nach Abschluss genau einmal befüllt; keine Live-Updates während der Animation. Feldfehlermeldungen sind über `aria-describedby` verknüpft; `aria-invalid` wird gesetzt. Der Kandidatenstatus wird über `aria-pressed` und den zugänglichen Namen vermittelt, nicht nur über den roten Punkt.
+- **Farben:** Text und Hintergrund haben mindestens 4,5:1 Kontrast, Bedienelemente und Fokusindikatoren mindestens 3:1. Informationen hängen nie allein von der Farbe ab (Bezeichnung, Prozentwert, Radio-Zustand, Hervorhebung per Kontur; im Löschmodus zusätzlich `aria-pressed`, zugänglicher Name und sichtbare Anwesenheit des Punktes).
 - **Bewegung:** `prefers-reduced-motion: reduce` überspringt die Radanimation vollständig. Klapp- und andere UI-Übergänge sind dann ebenfalls deaktiviert oder auf minimale Dauer reduziert. Es gibt keine automatisch startenden Bewegungen.
 - **Ziele:** Interaktive Ziele sind mindestens 44 × 44 CSS-Pixel groß, sofern sie nicht in einer Zeile mit ausreichendem Abstand liegen (dann mindestens 24 × 24 px).
 - **Zoom/Reflow:** Bei 200 % Textzoom und 320 px CSS-Breite gehen keine Inhalte verloren; Text wird nicht abgeschnitten (Ausnahme: visuelle Ellipse in der Listenzeile, voller Text im Feld). Die Seite ist ohne horizontales Scrollen nutzbar.
@@ -295,6 +310,7 @@ Legende: **MUSS** = verpflichtend für das MVP; **SOLL** = verpflichtend, sofern
 | FR-L-07 | MUSS | Einträge können im ausgeklappten Zustand gelöscht werden; der Fokus wird gemäß 5.4 gesetzt. |
 | FR-L-08 | MUSS | Die Zustände mit 0, 1 und 24 Einträgen entsprechen der Tabelle in 5.4. |
 | FR-L-09 | MUSS | Eine Werteliste kann in ein mehrzeiliges Textfeld eingefügt und atomar als Einträge übernommen werden; Trennzeichen, Validierung, Farbreihenfolge, Fokus und Sperren entsprechen Abschnitt 5.4. |
+| FR-L-10 | MUSS | „Einträge löschen“ aktiviert einen Löschmodus, in dem alle vorhandenen Einträge standardmäßig Löschkandidaten mit rotem Punkt sind; Klicken auf einzelne Einträge ändert den Kandidatenstatus, erneutes Klicken auf „Einträge löschen“ löscht die verbliebenen Kandidaten gemäß Abschnitt 5.4. |
 
 ### 6.2 Rad, Zufall und Ergebnis
 
@@ -358,7 +374,7 @@ Legende: **MUSS** = verpflichtend für das MVP; **SOLL** = verpflichtend, sofern
 }
 ```
 
-Nicht persistiert (transient): Rotation in Grad, Menge der ausgeklappten Einträge, aktive Drehung, aktuelles Ergebnis, Speicherbanner, Entwurf und Fehlermeldung der Werteliste, ungültige Feld-Entwürfe. Abgeleitet und nie gespeichert: Gesamtgewicht, Anteile, Segmente, Drehplan.
+Nicht persistiert (transient): Rotation in Grad, Menge der ausgeklappten Einträge, aktive Drehung, aktuelles Ergebnis, Löschmodus und Kandidatenmenge, Speicherbanner, Entwurf und Fehlermeldung der Werteliste, ungültige Feld-Entwürfe. Abgeleitet und nie gespeichert: Gesamtgewicht, Anteile, Segmente, Drehplan.
 
 Invarianten:
 
@@ -482,6 +498,12 @@ Sonderfall genau ein Eintrag: Es wird kein Drehplan erzeugt; das Rad zeigt einen
 3. Prüfe in dieser Reihenfolge: keine Bestandteile → Fehler `empty`; `entries.length + Bestandteile.length > MAX_ENTRIES` → Fehler `too_many`; dann jeden Bestandteil in Reihenfolge mit den Regeln aus Abschnitt 5.3 gegen die wachsende Gesamtliste (bestehende Einträge plus frühere Bestandteile) → Fehler `too_long` oder `duplicate`. Bei einem Fehler wird nichts übernommen.
 4. Erzeuge für jeden Bestandteil in Reihenfolge eine ID nach Abschnitt 8.5 und einen Eintrag `{ id, label, weight: WEIGHT_DEFAULT, color: pickAutoColor(bisherigeEinträge) }`; füge ihn der wachsenden Eintragsliste hinzu. Das Ergebnis ist die neue Eintragsliste; `history` bleibt unverändert. Eine ungültige oder bereits verwendete ID bricht die Übernahme ab, ohne den Zustand zu ändern.
 
+### 8.7 Mehrfachlöschung
+
+1. Beim Aktivieren des Löschmodus enthält die Kandidatenmenge alle aktuellen Eintrags-IDs; alle Einträge werden eingeklappt. Das aktuelle Ergebnis bleibt bis zur eigentlichen Löschung erhalten.
+2. Ein Klick auf eine Zeile entfernt ihre ID aus der Kandidatenmenge, falls sie enthalten ist; andernfalls fügt er sie wieder hinzu. Die Kandidatenmenge wird nur im UI-Zustand gehalten.
+3. Beim zweiten Klick werden alle Einträge entfernt, deren ID in der Kandidatenmenge liegt (`deleteEntries`). Die verbleibenden Einträge behalten ihre Reihenfolge, IDs, Bezeichnungen, Gewichte und Farben; `history` bleibt unverändert. Ist die Kandidatenmenge leer oder enthält sie keine passende ID, bleibt der Zustand unverändert.
+
 ## 9. Technische Rahmenbedingungen
 
 ### 9.1 Stack und Auslieferung
@@ -535,7 +557,7 @@ Abhängigkeitsrichtung: `constants` ← alle Module; `state`, `random`, `wheel-m
 - Zielbrowser: aktuelle Evergreen-Browser (Chrome, Edge, Firefox, Safari) sowie iOS Safari und Android Chrome, jeweils die letzten zwei Hauptversionen. Kein Internet Explorer.
 - 24 Einträge sind der Lastfall: Rendern und Zustandsänderungen sollen ohne wahrnehmbare Verzögerung erfolgen; die Animation soll 60 fps erreichen.
 - Beim Bearbeiten von Bezeichnung oder Gewicht werden nur Rad, Zusammenfassung und Anteilsanzeige aktualisiert; die Liste wird nicht vollständig neu aufgebaut, damit das fokussierte Eingabefeld stabil bleibt.
-- Bei strukturellen Listenänderungen (Hinzufügen, Löschen, Verschieben) darf neu gerendert werden; der Fokus wird anschließend gezielt gemäß 5.4 wiederhergestellt.
+- Bei strukturellen Listenänderungen (Hinzufügen, Mehrfachlöschen, Löschen, Verschieben) darf neu gerendert werden; der Fokus wird anschließend gezielt gemäß 5.4 wiederhergestellt. Das Umschalten eines Löschkandidaten aktualisiert nur die betroffene Zeile, damit der Fokus erhalten bleibt.
 - Alle Event-Listener werden genau einmal registriert (Delegation oder gezieltes Binden); es entstehen keine Listener- oder Timer-Lecks.
 
 ## 10. Abnahmekriterien
@@ -562,14 +584,16 @@ Abhängigkeitsrichtung: `constants` ← alle Module; `state`, `random`, `wheel-m
 | AC-18 | Sicherheit, Netzwerk, Layout | Keine CSP-Verstöße, keine Konsolenfehler, keine Netzwerkanfragen außer den eigenen Dateien; kein `innerHTML` mit Nutzerdaten; bei 320 px, 375 px, 900 px und 1440 px kein horizontales Scrollen und keine überlappenden Bedienelemente. |
 | AC-19 | Werteliste einfügen | Eine gemischte Liste aus Zeilenumbrüchen, Kommas, Semikolons und Tabs (mit Leerraum und leeren Teilen) wird in Reihenfolge angehängt: Gewicht 1, automatische Farben nach 8.1, alle neu eingeklappt, Textfeld geleert, Fokus auf dem Toggle des ersten neuen Eintrags, Ergebnis gelöscht, Verlauf unverändert, sofort gespeichert. |
 | AC-20 | Werteliste ungültig/gesperrt | Leere Eingabe, zu viele Werte, zu lange Werte sowie Duplikate (bestehend oder innerhalb der Liste) werden atomar abgelehnt: Liste unverändert, Entwurf bleibt, `aria-invalid="true"` und verknüpfte Meldung. Während der Drehung und bei 24 Einträgen sind Textfeld und Button deaktiviert und die Übernahme wird im Handler abgewiesen. |
+| AC-21 | Löschmodus | Erster Klick auf „Einträge löschen“ klappt alle Einträge ein, markiert alle als Löschkandidaten mit rotem Punkt (`aria-pressed="true"`), zeigt den Hinweis, deaktiviert Hinzufügen/Werteliste und setzt den Button auf `aria-pressed="true"`. Klicken auf eine Zeile entfernt den Punkt und setzt `aria-pressed="false"`; erneutes Klicken auf dieselbe Zeile stellt den Kandidatenstatus wieder her. |
+| AC-22 | Mehrfachlöschung | Zweiter Klick löscht genau die markierten Kandidaten in einem Schritt; nicht markierte Einträge behalten Reihenfolge, IDs, Gewicht und Farbe; Verlauf bleibt, Ergebnis wird gelöscht, Rotation bei < 2 Einträgen 0, sofort gespeichert. Modus endet, Fokus auf erstem verbleibenden Toggle bzw. „Eintrag hinzufügen“. Ohne Kandidaten wird nichts gelöscht und der Fokus bleibt auf „Einträge löschen“. Während der Drehung sind Button und Kandidaten-Zeilen deaktiviert und die Handler weisen Änderungen ab; nach Neuladen ist kein Löschmodus aktiv. |
 
 ## 11. Teststrategie
 
 - **Unit-Tests (Node, `node --test`, keine Abhängigkeiten):** alle DOM-freien Module.
-  - `state`: Label-Kanonisierung und -Validierung (leer, Whitespace, 40/41 Codepunkte, Emoji, Duplikate mit Groß-/Kleinschreibung), Gewichtsgrenzen und -typen, maximale Eintragszahl, Standardbezeichnung, Unveränderlichkeit, Reihenfolge, Verlaufskapazität und Momentaufnahmen, Löschen/Ändern ohne Verlaufsänderung; Werteliste (Trennzeichen, Kanonisierung, leere Teile, Atomarität, Kapazität, Duplikate bestehend/intern, sequenzielle Farbvergabe, ID-Fehler).
+  - `state`: Label-Kanonisierung und -Validierung (leer, Whitespace, 40/41 Codepunkte, Emoji, Duplikate mit Groß-/Kleinschreibung), Gewichtsgrenzen und -typen, maximale Eintragszahl, Standardbezeichnung, Unveränderlichkeit, Reihenfolge, Verlaufskapazität und Momentaufnahmen, Löschen/Ändern ohne Verlaufsänderung; Werteliste (Trennzeichen, Kanonisierung, leere Teile, Atomarität, Kapazität, Duplikate bestehend/intern, sequenzielle Farbvergabe, ID-Fehler); Mehrfachlöschung (Kandidatenauswahl, Reihenfolge, Verlauf, leere/ungültige Eingaben, Immutabilität).
   - `random`: Rejection Sampling mit injizierten Rohwerten und Grenzwerten, `pickWeighted` für alle `r` bei unterschiedlichen Gewichten, Fehler bei leerer Liste/nicht-positivem Maximum, ID-Fallback.
   - `wheel-math`: Segmentgrenzen und Summe 360, Start bei 12 Uhr, Vollkreis-Sonderfall, Drehplan für beliebige `R0` (auch negativ/größer als 360), Zielwinkel liegt für alle erlaubten `f` im Gewinnersegment, `R1 > R0`, mindestens 5 volle Umdrehungen, Normalisierung, Easing-Endpunkte.
   - `storage`: Roundtrip, fehlender Schlüssel, gültige leere Liste, ungültiges JSON, falsche Version, fehlende/ungültige Felder, unbekannte Farbe, doppelte IDs/Bezeichnungen, zu lange Listen, Backup-Aufruf, Backup-Fehler, `getItem`-/`setItem`-Ausnahmen.
-- **Browser-Prüfung (manuell, sofern kein Browser-Automationstool ausdrücklich beauftragt wurde):** Abnahmekriterien AC-01 bis AC-20 in aktuellen Browsern, Tastaturbedienung, Emulation von `prefers-reduced-motion`, Viewports 320/375/900/1440 px, Speicherfehler (z. B. Speicher in den DevTools blockieren, beschädigten Wert setzen), Netzwerk-Tab und CSP-Konsole.
+- **Browser-Prüfung (manuell, sofern kein Browser-Automationstool ausdrücklich beauftragt wurde):** Abnahmekriterien AC-01 bis AC-22 in aktuellen Browsern, Tastaturbedienung, Emulation von `prefers-reduced-motion`, Viewports 320/375/900/1440 px, Speicherfehler (z. B. Speicher in den DevTools blockieren, beschädigten Wert setzen), Netzwerk-Tab und CSP-Konsole.
 - **Statische Prüfung:** Suche nach verbotenen APIs (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, `Math.random`, `console.log`) im Produktivcode; CSP-Meta-Tag vorhanden; keine externen URLs in `index.html`, `styles.css` oder `src/`.
 - Tests, die Zufall oder Zeit benötigen, sind deterministisch (injizierte Funktionen, feste Zeitpunkte) und dürfen nicht flaky sein.

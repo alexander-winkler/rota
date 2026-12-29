@@ -19,6 +19,7 @@ import {
   countCodePoints,
   createDemoState,
   createEmptyState,
+  deleteEntries,
   deleteEntry,
   getEntry,
   getShare,
@@ -239,6 +240,40 @@ test('deleteEntry and moveEntry preserve order semantics and immutability', () =
 
   const down = moveEntry(up, 'demo-3', 1);
   assert.deepEqual(down.entries.map((entry) => entry.id), ['demo-1', 'demo-2', 'demo-3', 'demo-4']);
+});
+
+test('deleteEntries removes all matching candidates immutably and keeps history', () => {
+  const state = {
+    ...demoState(),
+    history: [
+      {
+        id: 'h-1',
+        entryId: 'demo-1',
+        label: 'Pizza',
+        color: 'coral',
+        at: fixedTime(0),
+      },
+    ],
+  };
+
+  const deleted = deleteEntries(state, ['demo-2', 'demo-4', 'missing', 'demo-2', 42, null]);
+  assert.deepEqual(deleted.entries.map((entry) => entry.id), ['demo-1', 'demo-3']);
+  assert.deepEqual(deleted.entries.map((entry) => entry.label), ['Pizza', 'Burger']);
+  assert.deepEqual(deleted.history, state.history);
+  assert.equal(state.entries.length, 4);
+  assert.notEqual(deleted, state);
+  assert.notEqual(deleted.entries, state.entries);
+
+  assert.equal(deleteEntries(state, []), state);
+  assert.equal(deleteEntries(state, ['missing']), state);
+  assert.equal(deleteEntries(state, null), state);
+  assert.equal(deleteEntries(state, 'demo-1'), state);
+  assert.equal(deleteEntries(state, [1, null]), state);
+
+  const allDeleted = deleteEntries(state, ['demo-1', 'demo-2', 'demo-3', 'demo-4']);
+  assert.deepEqual(allDeleted.entries, []);
+  assert.deepEqual(allDeleted.history, state.history);
+  assert.equal(state.entries.length, 4);
 });
 
 test('history snapshots survive rename, recolor and delete; history is capped', () => {
