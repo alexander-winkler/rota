@@ -90,7 +90,7 @@ Import/Export als JSON, eigene Farben, Mehrfachlisten, Teilen-Links, Sound, Auss
 
 Die Seite besteht aus vier Bereichen in dieser DOM-Reihenfolge:
 
-1. **Kopfzeile:** Titel „Glücksrad“, kurze Erklärung, Hinweis „Alles bleibt in deinem Browser.“
+1. **Kopfzeile:** Eyebrow „rota“ und Titel „Glücksrad“.
 2. **Radbereich:** Rad, Zeiger, Button „Drehen“, Hinweis bei zu wenigen Einträgen, Ergebnisbereich, Statusmeldung für Screenreader.
 3. **Listenbereich:** Überschrift „Einträge“ mit Anzahl, Aktionen „Eintrag hinzufügen“ und „Einträge löschen“, Bereich „Werteliste einfügen“ mit Textfeld und Button „Liste übernehmen“, Klappliste, Leerzustände. Im Löschmodus erscheint ein Hinweis zur Auswahl der Löschkandidaten.
 4. **Verlaufsbereich:** Überschrift „Verlauf“, Button „Verlauf leeren“, Liste der letzten Gewinner, Leerzustand.
