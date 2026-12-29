@@ -1,0 +1,105 @@
+# ---------------------------------------------------------------------------
+# Geheimnisse, Zugangsdaten und Schlüssel
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.ppk
+*.jks
+*.keystore
+*.secret
+*.secrets
+*.token
+secrets/
+.secrets/
+.npmrc
+.netrc
+.aws/
+.ssh/
+.gcp/
+.kube/
+kubeconfig*
+id_rsa*
+id_ed25519*
+credentials*.json
+service-account*.json
+
+# ---------------------------------------------------------------------------
+# Lokale Agent-, Editor- und IDE-Konfiguration (nicht Teil der App)
+# ---------------------------------------------------------------------------
+opencode.json
+opencode.jsonc
+.opencode/
+.claude/
+.cursor/
+.vscode/
+.idea/
+*.code-workspace
+
+# ---------------------------------------------------------------------------
+# Betriebssystem- und Editor-Caches
+# ---------------------------------------------------------------------------
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.Trashes/
+.Spotlight-V100/
+
+# ---------------------------------------------------------------------------
+# Abhängigkeiten, Build- und Testartefakte
+# ---------------------------------------------------------------------------
+node_modules/
+.npm/
+.cache/
+coverage/
+dist/
+build/
+_site/
+.jekyll-cache/
+.sass-cache/
+.bundle/
+vendor/bundle/
+tmp/
+temp/
+.tmp/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# ---------------------------------------------------------------------------
+# Browser-, Automations- und Screenshot-Artefakte
+# ---------------------------------------------------------------------------
+.playwright/
+playwright-report/
+test-results/
+screenshots/
+*-chrome-profile*/
+
+# ---------------------------------------------------------------------------
+# Lokale Deployment-Caches und Nutzerdaten
+# ---------------------------------------------------------------------------
+.vercel/
+.netlify/
+.wrangler/
+.firebase/
+*.local
+*.local.json
+rota.state.v1*.json
+localStorage*.json
+
+# Hinweis: .github/, .nojekyll und CNAME werden für GitHub Pages bewusst
+# nicht ignoriert.

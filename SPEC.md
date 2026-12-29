@@ -1,0 +1,547 @@
+# Spezifikation: „rota“ – Glücksrad aus einer Klappliste
+
+| Merkmal | Wert |
+| --- | --- |
+| Version | 1.0 (MVP) |
+| Datum | 2026-12-29 |
+| Status | Umsetzungsreif |
+| Oberfläche | Deutsch (`lang="de"`) |
+| Technik | Statisches HTML, CSS und JavaScript (ES-Module), rein clientseitig |
+| Arbeitsanweisungen | [AGENTS.md](./AGENTS.md) |
+
+## 1. Ziel und Leitidee
+
+„rota“ ist eine Single-Page-Web-App, die aus einer editierbaren Liste ein animiertes Glücksrad erzeugt. Jeder Listeneintrag entspricht genau einem Segment des Rads. Die Liste ist eine Klappliste: Eingeklappt zeigt ein Eintrag die wichtigsten Angaben, ausgeklappt lässt er sich bearbeiten. Jede gültige Änderung aktualisiert das Rad sofort. Ein Klick auf „Drehen“ ermittelt zufällig – bei unterschiedlichen Gewichten gewichtet – einen Gewinner.
+
+Die App läuft vollständig im Browser. Es gibt keinen Server, keine Konten, keine Anmeldung und keine Netzwerkanfragen mit Nutzerdaten.
+
+Leitprinzipien:
+
+- **Eine Wahrheit:** Die Liste ist die einzige Quelle für die Segmente des Rads.
+- **Sofortiges Feedback:** Bearbeiten, Umsortieren und Löschen wirken unmittelbar auf das Rad.
+- **Nachvollziehbarkeit:** Der Gewinner wird vor der Animation gezogen; die Animation stellt nur sicher, dass der Zeiger im Gewinnersegment landet.
+- **Barrierearm und robust:** Bedienung per Tastatur, reduzierte Bewegung, klare Fehlerzustände, kein Datenverlust durch Speicherfehler.
+- **Datensparsam:** Alle Daten bleiben in `localStorage` des Browsers.
+
+## 2. Annahmen
+
+Diese Annahmen lösen bewusst mehrdeutige Formulierungen auf:
+
+1. „Ein- und ausklappbare Liste“ bedeutet eine **Akkordeon-Liste**: Jeder Eintrag kann einzeln ein- und ausgeklappt werden.
+2. Die **Listenreihenfolge** entspricht der Segmentreihenfolge auf dem Rad: Uhrzeigersinn, beginnend bei 12 Uhr.
+3. Einträge haben ein **Gewicht** (positive ganze Zahl). Die Segmentgröße ist proportional zum Gewicht; die Gewinnwahrscheinlichkeit eines Eintrags ist `Gewicht / Summe aller Gewichte`.
+4. Es gibt genau **eine Liste** und keine Kategorien oder mehrere Räder.
+5. Die Oberfläche ist **deutschsprachig** und nicht für Internationalisierung ausgelegt.
+
+Änderungen an diesen Annahmen sind Produktentscheidungen und erfordern eine Aktualisierung dieser Spezifikation.
+
+## 3. Umfang
+
+### 3.1 MVP (MUSS)
+
+- Klappliste mit 0 bis 24 Einträgen: hinzufügen, ein-/ausklappen, umbenennen, Gewicht ändern, Farbe wählen, nach oben/unten verschieben, löschen.
+- Live-Vorschau: Das Rad zeigt alle Einträge in Listenreihenfolge, mit proportionalen Segmenten und automatisch vergebenen, unterscheidbaren Farben.
+- Gewichtete Zufallsziehung mit kryptografisch sicherer Zufallsquelle.
+- Animiertes Drehen per Knopfdruck, Gewinneranzeige, Hervorhebung und Ansage.
+- Verlauf der letzten 20 Ziehungen.
+- Automatische Speicherung in `localStorage`, inklusive Wiederherstellung und Fehlerbehandlung.
+- Tastaturbedienung, Screenreader-Unterstützung, reduzierte Bewegung, responsives Layout.
+- Statische Auslieferung ohne Build-Schritt und ohne Laufzeitabhängigkeiten.
+
+### 3.2 Nicht im MVP
+
+- Backend, Benutzerkonten, Cloud-Synchronisation, Zusammenarbeit, Teilen per Link.
+- Import/Export, URL-Zustand, mehrere Listen oder Profile.
+- Freie Farbwahl außerhalb der Palette, Bilder, Sounds, Konfetti.
+- Drag-and-drop zum Sortieren oder Drehen per Wischgeste (Sortierung nur über Buttons).
+- Ausschlussmodus („Gewinner entfernen“), Turniermodus, Bestenlisten.
+- Internationalisierung, Dark Mode, PWA/Offline-Installation, Analysen/Tracking.
+- Bearbeiten während einer laufenden Drehung.
+
+### 3.3 Spätere Erweiterungen (KANN)
+
+Import/Export als JSON, eigene Farben, Mehrfachlisten, Teilen-Links, Sound, Ausschlussmodus. Diese Punkte dürfen nur nach ausdrücklicher Beauftragung und Aktualisierung der Spezifikation umgesetzt werden.
+
+## 4. Begriffe
+
+| Begriff | Bedeutung |
+| --- | --- |
+| Eintrag | Ein Listenelement mit `id`, `label`, `weight`, `color`. Entspricht genau einem Radsegment. |
+| Kanonische Bezeichnung | `label.trim().replace(/\s+/g, ' ')`; nur dieser Wert wird gespeichert und verglichen. |
+| Gewicht | Positive ganze Zahl von 1 bis 100; Standard 1. |
+| Anteil | Angezeigter Prozentwert `weight / Summe der Gewichte * 100`, auf eine Nachkommastelle gerundet. Nur Anzeige, nie Rechengrundlage für die Geometrie. |
+| Klappliste | Liste, deren Einträge einzeln ein- und ausgeklappt werden können. |
+| Aktive Drehung | Zeitraum zwischen Start einer Drehung und Anzeige des Ergebnisses. |
+| Ergebnis | Der Gewinner der letzten Drehung, solange keine Listenänderung und keine neue Drehung erfolgt ist. |
+| Verlauf | Gespeicherte Momentaufnahmen der letzten 20 Gewinner, neueste zuerst. |
+
+## 5. Nutzererlebnis
+
+### 5.1 Aufbau und Layout
+
+Die Seite besteht aus vier Bereichen in dieser DOM-Reihenfolge:
+
+1. **Kopfzeile:** Titel „Glücksrad“, kurze Erklärung, Hinweis „Alles bleibt in deinem Browser.“
+2. **Radbereich:** Rad, Zeiger, Button „Drehen“, Hinweis bei zu wenigen Einträgen, Ergebnisbereich, Statusmeldung für Screenreader.
+3. **Listenbereich:** Überschrift „Einträge“ mit Anzahl, Button „Eintrag hinzufügen“, Klappliste, Leerzustände.
+4. **Verlaufsbereich:** Überschrift „Verlauf“, Button „Verlauf leeren“, Liste der letzten Gewinner, Leerzustand.
+
+Hinweise zu Speicherproblemen erscheinen als nicht blockierender Banner direkt unter der Kopfzeile.
+
+Layout:
+
+- **Ab 900 px Breite:** zweispaltiges Raster. Links der Listenbereich, rechts oben der Radbereich und darunter der Verlaufsbereich. Der Listenbereich bleibt beim Scrollen sichtbar, solange er in das Fenster passt (`position: sticky`, maximal `100dvh` hoch, intern scrollbar).
+- **Unter 900 px:** einspaltig in DOM-Reihenfolge: Rad, Liste, Verlauf.
+- Kein horizontales Scrollen bei 320 px Breite. Das Rad skaliert mit der Breite und ist maximal etwa 520 px groß.
+
+### 5.2 Eintrag: eingeklappt und ausgeklappt
+
+**Eingeklappt** zeigt der Eintrag genau:
+
+- einen Chevron, der den Klappzustand anzeigt,
+- einen Farbpunkt der gewählten Farbe,
+- die kanonische Bezeichnung (bei Platzmangel per CSS mit Ellipse gekürzt),
+- den gerundeten Anteil, z. B. „33,3 %“.
+
+Die gesamte eingeklappte Zeile ist ein einziger Toggle-Button. Er trägt `aria-expanded` und `aria-controls`; der zugehörige Bereich hat eine stabile `id`. Im eingeklappten Zustand ist der Bereich `hidden` und damit nicht fokussierbar oder sichtbar.
+
+**Ausgeklappt** erscheint direkt unter der Zeile ein Formularbereich mit:
+
+- **Bezeichnung:** Texteingabe, `autocomplete="off"`; die Längenbegrenzung auf 40 Codepunkte erfolgt über die Validierung (nicht über `maxlength`, damit Emoji als ein Zeichen zählen).
+- **Gewicht:** Zahleneingabe, `min="1"`, `max="100"`, `step="1"`, `inputmode="numeric"`.
+- **Anteil:** schreibgeschützte Anzeige des abgeleiteten Anteils, die sich live aktualisiert.
+- **Farbe:** Fieldset „Farbe“ mit acht Radio-Inputs (genau eine Auswahl je Eintrag), beschriftet mit den deutschen Farbnamen. Die Auswahl ist nicht allein über Farbe erkennbar: Radio-Zustand plus Farbname.
+- **Aktionen:** „Nach oben“, „Nach unten“ und „Löschen“ (destruktiv gestaltet). Die Verschieben-Buttons sind am jeweiligen Listenrand deaktiviert.
+
+Aktionen zum Löschen und Verschieben stehen nur im ausgeklappten Bereich zur Verfügung, nicht in der eingeklappten Zeile.
+
+Klappzustand:
+
+- Beim Laden sind alle Einträge eingeklappt.
+- Ein neu hinzugefügter Eintrag ist ausgeklappt; sein Bezeichnungsfeld erhält den Fokus, der Text ist ausgewählt.
+- Der Klappzustand wird nicht gespeichert (weder in `localStorage` noch in der URL).
+- Beim Einklappen bleibt der Fokus auf dem Toggle-Button. Es gibt keine Fokusfallen.
+
+### 5.3 Feldverhalten und Validierung
+
+Das Datenmodell enthält ausschließlich gültige Werte. Ungültige Eingaben existieren nur als Eingabe-Entwurf im DOM.
+
+**Bezeichnung:**
+
+- Kanonisch: `trim()` und alle internen Whitespace-Folgen zu einem Leerzeichen zusammenfassen.
+- Gültig: 1 bis 40 Zeichen (Unicode-Codepunkte) nach der Kanonisierung und eindeutig gegenüber allen anderen Einträgen, verglichen mit `toLocaleLowerCase('de-DE')`.
+- Bei jedem `input`-Ereignis: Ist der kanonisierte Wert gültig, wird er sofort ins Modell übernommen (Rad und Zusammenfassung aktualisieren sich). Ist er ungültig, wird nichts übernommen; das Feld zeigt `aria-invalid="true"`, eine Fehlermeldung über `aria-describedby` und behält den Entwurf.
+- Fehlermeldungen: „Bezeichnung darf nicht leer sein.“, „Bezeichnung darf höchstens 40 Zeichen lang sein.“ oder „Bezeichnung muss eindeutig sein.“
+- Bei `blur` oder Enter: Ein ungültiger Entwurf wird auf den zuletzt gültigen gespeicherten Wert zurückgesetzt; Fehlermeldung und `aria-invalid` werden entfernt. Ein gültiger Entwurf wird auf die kanonische Form gebracht.
+
+**Gewicht:**
+
+- Gültig: ganze Zahl von 1 bis 100 (keine Dezimalstellen, kein leerer Wert, keine Exponentenschreibweise).
+- Bei jedem `input`-Ereignis: gültiger Wert wird sofort übernommen; sonst gilt das Verhalten wie bei der Bezeichnung.
+- Fehlermeldung: „Gewicht muss eine ganze Zahl von 1 bis 100 sein.“
+- Bei `blur` oder Enter wird ein ungültiger Entwurf auf den gespeicherten Wert zurückgesetzt.
+
+**Farbe:**
+
+- Auswahl eines Palettenwerts wird sofort übernommen.
+- Jede Farbe der Palette ist erlaubt, auch dieselbe wie bei einem Nachbareintrag oder die aktuelle Farbe (idempotent).
+
+**Allgemein:**
+
+- Bei jeder gültigen Änderung wird das aktuelle Ergebnis (Gewinner-Hervorhebung und Ergebnisbanner) gelöscht, der Verlauf bleibt unverändert. Eine laufende Drehung sperrt alle Änderungen (siehe 5.6).
+- Das Eingabefeld, in dem getippt wird, darf durch eine Modellaktualisierung nicht ersetzt oder neu fokussiert werden.
+
+### 5.4 Hinzufügen, Löschen, Umsortieren
+
+**Hinzufügen:**
+
+- Nur erlaubt, solange weniger als 24 Einträge existieren. Bei 24 Einträgen ist „Eintrag hinzufügen“ deaktiviert und ein Hinweis „Maximal 24 Einträge.“ sichtbar.
+- Neuer Eintrag: Standardbezeichnung „Eintrag n“ mit der kleinsten positiven ganzen Zahl `n`, für die diese Bezeichnung (case-insensitiv) noch nicht vergeben ist; Gewicht 1; automatisch vergebene Farbe nach Abschnitt 8.1; ans Ende der Liste angehängt.
+- Der neue Eintrag wird ausgeklappt, ins Sichtfeld gescrollt (blockierend nur, wenn nötig: `block: 'nearest'`) und sein Bezeichnungsfeld fokussiert und markiert.
+
+**Löschen:**
+
+- Entfernt den Eintrag sofort ohne Bestätigungsdialog (die Aktion ist nur im ausgeklappten Bereich erreichbar).
+- Der Verlauf bleibt unverändert.
+- Fokus nach dem Löschen: Toggle des nächsten Eintrags; falls keiner existiert, Toggle des vorherigen; falls die Liste leer ist, „Eintrag hinzufügen“.
+- Sinkt die Anzahl unter 2, wird die Radrotation auf 0° zurückgesetzt.
+
+**Umsortieren:**
+
+- „Nach oben“ bzw. „Nach unten“ tauscht den Eintrag mit seinem direkten Nachbarn. Am ersten Eintrag ist „Nach oben“, am letzten „Nach unten“ deaktiviert.
+- Die Reihenfolge im Rad folgt unmittelbar der Listenreihenfolge.
+- Fokus nach dem Verschieben: Der gedrückte Button, sofern er noch aktiv ist; andernfalls der andere Verschieben-Button desselben Eintrags. Die neue Position („Position 2 von 4“) wird für Screenreader über den zugänglichen Namen oder eine Statusmeldung erkennbar.
+
+**Grenz- und Leerzustände:**
+
+| Einträge | Rad | Drehen-Button | Hinweis |
+| --- | --- | --- | --- |
+| 0 | Platzhalterkreis mit „Noch keine Einträge“; keine Segmente | deaktiviert | „Füge mindestens zwei Einträge hinzu.“ |
+| 1 | Vollkreis in der Farbe des Eintrags, Bezeichnung mittig | deaktiviert | „Mindestens 2 Einträge zum Drehen.“ |
+| 2–23 | Segmente nach Gewicht | aktiv (außer während Drehung) | – |
+| 24 | Segmente nach Gewicht | aktiv (außer während Drehung) | „Maximal 24 Einträge.“; Hinzufügen deaktiviert |
+
+### 5.5 Rad
+
+- Das Rad ist ein inline erzeugtes SVG mit `viewBox="0 0 500 500"`, Mittelpunkt `(250, 250)` und Radius 220. Der Zeiger sitzt fest bei 12 Uhr außerhalb des Kreises und zeigt nach innen. Der Zeiger ist dekorativ (`aria-hidden="true"`).
+- Ein Eintrag belegt das Segment `[s_i, s_i + arc_i)` gemäß Abschnitt 8.3, beginnend bei 12 Uhr im Uhrzeigersinn. Die Segmente werden als SVG-Pfade mit der Eintragsfarbe gefüllt und mit einer dezenten Trennlinie versehen.
+- Bei genau einem Eintrag wird ein Vollkreis statt eines Pfads gezeichnet; die Bezeichnung steht horizontal in der Mitte. Bei null Einträgen erscheint ein gestrichelter Platzhalterkreis ohne Segmente.
+- Beschriftung der Segmente: dunkle Schrift `#172033`, radial ausgerichtet und so gedreht, dass kein Text auf dem Kopf steht. Angezeigt wird die auf 16 Unicode-Codepunkte gekürzte Bezeichnung (15 Zeichen + „…“, codepoint-sicher). Ist der Winkel eines Segments kleiner als 14°, wird die Beschriftung im Rad ausgeblendet; die Bezeichnung bleibt in der Liste und in der zugänglichen Beschreibung enthalten.
+- Das SVG hat `role="img"` und eine deutschsprachige `aria-label`-Beschreibung, z. B. „Glücksrad mit 4 Einträgen: Pizza (25 %), Sushi (25 %), Burger (25 %), Salat (25 %).“
+- Die Segmente sind keine interaktiven Elemente. Das Rad ist nicht per Drag oder Klick auf Segmente bedienbar.
+- Die aktuelle Rotation ist ein transienter Wert in Grad im Uhrzeigersinn. Bei weniger als 2 Einträgen ist sie 0. Sie wird nicht gespeichert. Die Rotation wird als SVG-Präsentationsattribut `transform="rotate(R 250 250)"` gesetzt, nicht als Inline-Style (CSP).
+- Nach einer Drehung wird das Gewinnersegment zusätzlich zur Farbe durch eine dunkle Kontur/Kontrastlinie hervorgehoben.
+
+### 5.6 Drehen, Ergebnis und Verlauf
+
+Eine Drehung läuft so ab:
+
+1. Der Button „Drehen“ ist nur auslösbar, wenn mindestens 2 Einträge existieren und keine aktive Drehung läuft. Voraussetzungen werden zusätzlich im Handler geprüft.
+2. Die App erstellt eine Momentaufnahme der Einträge, wählt den Gewinner gewichtet aus (Abschnitt 8.2) und berechnet den Drehplan (Abschnitt 8.3).
+3. Die aktive Drehung beginnt: Das bisherige Ergebnis und die Hervorhebung verschwinden, der Live-Bereich wird geleert. Der Fokus wird explizit auf „Drehen“ gesetzt, falls er nicht schon dort liegt. Der Button „Drehen“ erhält `aria-disabled="true"` (nicht das native `disabled`-Attribut, damit der Fokus erhalten bleibt) und das Rad `aria-busy="true"`. Alle Bedienelemente der Liste (Hinzufügen, Klapp-Toggles, Eingabefelder, Farb-Radios, Verschieben, Löschen) werden nativ deaktiviert und die Befehle zusätzlich im Handler abgewiesen. Der Fokus bleibt auf „Drehen“.
+4. Die Animation läuft gemäß Abschnitt 8.4. Währenddessen werden keine Gewinneransagen gemacht und der Live-Bereich nicht verändert.
+5. Nach Abschluss: Die Rotation wird auf `R1 mod 360` normalisiert und das Rad neu gezeichnet. Das Gewinnersegment wird hervorgehoben. Der Ergebnisbereich zeigt „Gewonnen: {Bezeichnung}“ mit dem Farbpunkt des Gewinners. Die Ansage erfolgt genau einmal über den Live-Bereich, der dafür in einem folgenden Frame bzw. Task befüllt wird. Der Verlauf erhält einen neuen Eintrag. Die Sperre wird aufgehoben; der Fokus bleibt auf „Drehen“.
+6. Bei `prefers-reduced-motion: reduce` werden die Animationsschritte übersprungen; Schritt 5 tritt unmittelbar ein. Die Entscheidung wird bei jedem Start einer Drehung neu getroffen.
+
+Ergebnis:
+
+- Das Ergebnis bleibt sichtbar, bis eine Listenänderung erfolgt, eine neue Drehung startet oder die Seite neu geladen wird. Ein Neuladen stellt kein Ergebnis wieder her.
+- Ein erneuter Gewinn desselben Eintrags muss erneut angesagt werden, weil der Live-Bereich zu Beginn jeder Drehung geleert und erst nach Abschluss wieder befüllt wird.
+
+Verlauf:
+
+- Jeder Verlaufseintrag ist eine Momentaufnahme: `{ id, entryId, label, color, at }` mit der Bezeichnung und Farbe zum Zeitpunkt der Ziehung und einem ISO-8601-Zeitstempel in UTC (Abschlusszeitpunkt der Drehung).
+- Neueste Einträge stehen oben. Maximal 20 Einträge werden gehalten; ältere fallen heraus.
+- Umbenennen, Umfärben oder Löschen eines Eintrags verändert bestehende Verlaufseinträge nicht.
+- „Verlauf leeren“ entfernt alle Verlaufseinträge sofort ohne Bestätigung. Bei leerem Verlauf und während einer aktiven Drehung ist der Button über `aria-disabled="true"` deaktiviert (nicht nativ `disabled`, damit der Fokus auf dem Button bleiben kann); der Klick-Handler prüft den Zustand zusätzlich.
+- Anzeige je Eintrag: Farbpunkt, Bezeichnung, lokalisierter Zeitstempel (`Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' })`). Leerzustand: „Noch keine Ziehungen.“
+
+### 5.7 Persistenz und Fehlerfälle
+
+Details zum Schema und zur Wiederherstellung stehen in Abschnitt 8.5. Nutzererlebnis:
+
+- Bei fehlendem Speicherstand startet die App mit vier Demo-Einträgen (Pizza, Sushi, Burger, Salat) und leerem Verlauf.
+- Eine gültige gespeicherte leere Liste bleibt leer und wird nicht durch Demo-Daten ersetzt.
+- Ist `localStorage` nicht verfügbar oder schlägt das Speichern fehl, bleibt die App voll funktionsfähig (nur für diese Sitzung). Ein nicht blockierender, schließbarer Banner erklärt: „Speichern in diesem Browser nicht verfügbar – Änderungen gehen beim Neuladen verloren.“ Der Banner erscheint höchstens einmal pro Sitzung.
+- Ist der gespeicherte Stand beschädigt oder hat er ein unbekanntes Format, wird der Rohwert nach Möglichkeit als Backup gesichert, die App startet mit Demo-Daten und zeigt einen schließbaren Hinweis. Der Banner nennt keinen Rohinhalt.
+- Speicherfehler führen nie zu einer unbehandelten Exception oder einem unbedienbaren Zustand.
+
+### 5.8 Barrierefreiheit
+
+Ziel ist WCAG 2.2 AA für die umgesetzten Funktionen.
+
+- **Semantik:** `header`, `main`, Abschnitte mit `aria-labelledby`; Liste als `<ul>`/`<li>`; echte Buttons; Rad als `role="img"` mit Beschreibung; Rad-Zeiger dekorativ.
+- **Tastatur:** Alle Funktionen sind per Tastatur erreichbar (Tab, Enter/Leertaste, native Radio-Pfeiltasten, Zahleneingabe). Keine globalen Tastenkürzel, die Eingaben abfangen. Keine Fokusfallen. Fokusreihenfolge folgt der DOM-Reihenfolge.
+- **Fokus:** Immer sichtbarer Fokusring (`:focus-visible`) mit mindestens 3:1 Kontrast; Fokus wird nie durch ein `disabled`-Attribut des gerade fokussierten Elements verworfen. Fokusregeln nach Hinzufügen, Löschen und Verschieben siehe 5.4.
+- **Ansagen:** Genau ein persistenter Live-Bereich (`role="status"`, `aria-live="polite"`, `aria-atomic="true"`) für Gewinneransagen. Er wird zu Beginn einer Drehung geleert und erst nach Abschluss genau einmal befüllt; keine Live-Updates während der Animation. Feldfehlermeldungen sind über `aria-describedby` verknüpft; `aria-invalid` wird gesetzt.
+- **Farben:** Text und Hintergrund haben mindestens 4,5:1 Kontrast, Bedienelemente und Fokusindikatoren mindestens 3:1. Informationen hängen nie allein von der Farbe ab (Bezeichnung, Prozentwert, Radio-Zustand, Hervorhebung per Kontur).
+- **Bewegung:** `prefers-reduced-motion: reduce` überspringt die Radanimation vollständig. Klapp- und andere UI-Übergänge sind dann ebenfalls deaktiviert oder auf minimale Dauer reduziert. Es gibt keine automatisch startenden Bewegungen.
+- **Ziele:** Interaktive Ziele sind mindestens 44 × 44 CSS-Pixel groß, sofern sie nicht in einer Zeile mit ausreichendem Abstand liegen (dann mindestens 24 × 24 px).
+- **Zoom/Reflow:** Bei 200 % Textzoom und 320 px CSS-Breite gehen keine Inhalte verloren; Text wird nicht abgeschnitten (Ausnahme: visuelle Ellipse in der Listenzeile, voller Text im Feld). Die Seite ist ohne horizontales Scrollen nutzbar.
+- **Sprache:** `<html lang="de">`; alle sichtbaren Texte, zugänglichen Namen und Fehlermeldungen sind deutsch.
+
+### 5.9 Gestaltung und responsives Verhalten
+
+- Ruhige, warme, verspielte Optik: heller Hintergrund, klare Kartenflächen, kräftige dunkle Schrift, die acht Radfarben als Akzente. Keine externen Schriften, Bilder oder Icons; Icons sind inline SVG und dekorativ, sofern sie nicht beschriftet sind.
+- Radfarben-Palette (alle mit Textfarbe `#172033`, Kontrast jeweils ≥ 7,1:1):
+
+| ID | Name | Hex |
+| --- | --- | --- |
+| `coral` | Koralle | `#FF8A80` |
+| `amber` | Bernstein | `#FFD166` |
+| `teal` | Türkis | `#6ED6C8` |
+| `sky` | Himmelblau | `#8ECDF7` |
+| `lilac` | Flieder | `#C9B6F2` |
+| `green` | Grün | `#A7DD8F` |
+| `pink` | Rosé | `#F7A8C8` |
+| `peach` | Pfirsich | `#FFB77A` |
+
+- Systemschrift-Stack für Fließtext, größere fette Überschriften; Grundschrift mindestens 16 px. CSS-Custom-Properties bündeln Farben, Abstände, Radien und Schatten.
+- Mobile first; Breakpoint 900 px. Touch-Ziele mindestens 44 px. Keine Hover-Abhängigkeit.
+- Übergänge (z. B. Chevron, Klappbereich) dauern höchstens 200 ms und sind unter `prefers-reduced-motion` deaktiviert.
+
+## 6. Funktionale und nicht-funktionale Anforderungen
+
+Legende: **MUSS** = verpflichtend für das MVP; **SOLL** = verpflichtend, sofern kein nachvollziehbarer technischer Hinderungsgrund besteht.
+
+### 6.1 Liste
+
+| ID | Priorität | Anforderung |
+| --- | --- | --- |
+| FR-L-01 | MUSS | Einträge können bis zu einer Gesamtzahl von 24 hinzugefügt werden; neue Einträge werden angehängt und ausgeklappt. |
+| FR-L-02 | MUSS | Jeder Eintrag kann ein- und ausgeklappt werden; `aria-expanded` und `hidden` sind synchron; der Klappzustand wird nicht persistiert. |
+| FR-L-03 | MUSS | Die Bezeichnung wird gemäß Abschnitt 5.3 validiert; das Modell enthält nur kanonische, eindeutige Werte mit 1–40 Codepunkten. |
+| FR-L-04 | MUSS | Das Gewicht ist eine ganze Zahl von 1 bis 100; Anteile werden aus dem Verhältnis der Gewichte berechnet und mit höchstens einer Nachkommastelle angezeigt. |
+| FR-L-05 | MUSS | Die Farbe ist einer der acht Palettenwerte; neue Einträge erhalten automatisch eine Farbe nach Abschnitt 8.1. |
+| FR-L-06 | MUSS | Einträge können über Buttons um eine Position nach oben oder unten verschoben werden; die Radreihenfolge entspricht der Listenreihenfolge. |
+| FR-L-07 | MUSS | Einträge können im ausgeklappten Zustand gelöscht werden; der Fokus wird gemäß 5.4 gesetzt. |
+| FR-L-08 | MUSS | Die Zustände mit 0, 1 und 24 Einträgen entsprechen der Tabelle in 5.4. |
+
+### 6.2 Rad, Zufall und Ergebnis
+
+| ID | Priorität | Anforderung |
+| --- | --- | --- |
+| FR-W-01 | MUSS | Das Rad wird als SVG mit Segmenten proportional zum Gewicht, in Listenreihenfolge ab 12 Uhr im Uhrzeigersinn, dargestellt. |
+| FR-W-02 | MUSS | Jede gültige Listenänderung aktualisiert die Radsegmente unmittelbar und löscht das aktuelle Ergebnis. |
+| FR-W-03 | MUSS | „Drehen“ ist nur bei mindestens 2 Einträgen und nicht während einer aktiven Drehung auslösbar. |
+| FR-W-04 | MUSS | Die Gewinnerermittlung nutzt `crypto.getRandomValues` mit Rejection Sampling; die Wahrscheinlichkeit eines Eintrags beträgt exakt `weight / Summe der Gewichte`. |
+| FR-W-05 | MUSS | Der Zeiger landet nach der Animation sicher innerhalb des zuvor gezogenen Gewinnersegments; die Animation ist rein visuell und beeinflusst den Gewinner nicht. |
+| FR-W-06 | MUSS | Bei `prefers-reduced-motion: reduce` wird die Animation übersprungen und das Ergebnis sofort angezeigt. |
+| FR-W-07 | MUSS | Während der aktiven Drehung sind Listenänderungen gesperrt; der Fokus bleibt auf „Drehen“; das Ergebnis wird genau einmal angesagt und das Gewinnersegment hervorgehoben. |
+
+### 6.3 Verlauf
+
+| ID | Priorität | Anforderung |
+| --- | --- | --- |
+| FR-H-01 | MUSS | Jede abgeschlossene Drehung fügt oben einen Verlaufseintrag mit Momentaufnahme von Bezeichnung und Farbe sowie UTC-Zeitstempel ein; maximal 20 Einträge. |
+| FR-H-02 | MUSS | Listenänderungen verändern den Verlauf nicht; „Verlauf leeren“ entfernt ihn vollständig. |
+
+### 6.4 Persistenz
+
+| ID | Priorität | Anforderung |
+| --- | --- | --- |
+| FR-P-01 | MUSS | Der Zustand wird nach jeder Zustandsänderung unter `rota.state.v1` als JSON gespeichert und beim Laden wiederhergestellt. |
+| FR-P-02 | MUSS | Gespeicherte Daten werden vor der Übernahme vollständig validiert; bei ungültigen Daten wird nach Möglichkeit ein Backup angelegt und mit Demo-Daten gestartet. |
+| FR-P-03 | MUSS | Fehlende oder fehlschlagende Speicherzugriffe führen zu einem In-Memory-Betrieb mit einmaligem, schließbarem Hinweis; die App bleibt bedienbar. |
+| FR-P-04 | MUSS | Eine gültige leere Liste (`entries: []`) wird wiederhergestellt und nicht durch Demo-Daten ersetzt. |
+
+### 6.5 Nicht-funktionale Anforderungen
+
+| ID | Priorität | Anforderung |
+| --- | --- | --- |
+| NFR-01 | MUSS | Keine Laufzeitabhängigkeiten, kein Build-Schritt, keine externen Netzwerkanfragen; Auslieferung als statische Dateien über HTTP(S). |
+| NFR-02 | MUSS | Strikte Content-Security-Policy ohne Inline-Skripte/-Styles; Nutzereingaben werden ausschließlich über DOM-APIs und `textContent` eingesetzt. |
+| NFR-03 | MUSS | Alle Funktionen sind per Tastatur bedienbar; die Barrierefreiheitsanforderungen aus 5.8 sind erfüllt. |
+| NFR-04 | MUSS | Flüssige Animation (Ziel 60 fps bei ≤ 24 Einträgen), keine Speicherlecks durch mehrere parallele Animationsschleifen, keine Konsolenfehler. |
+| NFR-05 | SOLL | Aktuelle Evergreen-Browser (Chrome, Edge, Firefox, Safari) sowie iOS Safari und Android Chrome in den jeweils letzten zwei Hauptversionen. |
+| NFR-06 | MUSS | Die App enthält keine Telemetrie, keine Analyse, keine Secrets und protokolliert keine Nutzereingaben in der Konsole. |
+
+## 7. Datenmodell und Konstanten
+
+### 7.1 Gespeicherter Zustand
+
+```json
+{
+  "version": 1,
+  "entries": [
+    { "id": "0b6f1a5e-3a0e-4d66-9a8d-6f6f2c1c9a10", "label": "Pizza", "weight": 1, "color": "coral" },
+    { "id": "d2f4c0a8-6f6e-4d1e-8f3a-2a7b9c0d1e2f", "label": "Sushi", "weight": 1, "color": "amber" }
+  ],
+  "history": [
+    {
+      "id": "5c2b8f7e-1a2b-4c3d-9e8f-0a1b2c3d4e5f",
+      "entryId": "0b6f1a5e-3a0e-4d66-9a8d-6f6f2c1c9a10",
+      "label": "Pizza",
+      "color": "coral",
+      "at": "2026-12-29T14:32:05.123Z"
+    }
+  ]
+}
+```
+
+Nicht persistiert (transient): Rotation in Grad, Menge der ausgeklappten Einträge, aktive Drehung, aktuelles Ergebnis, Speicherbanner, ungültige Feld-Entwürfe. Abgeleitet und nie gespeichert: Gesamtgewicht, Anteile, Segmente, Drehplan.
+
+Invarianten:
+
+- `version === 1`.
+- `entries.length` ∈ [0, 24]; `history.length` ∈ [0, 20].
+- `entries[].id` und `history[].id` sind `Strings`, die dem Muster `^[A-Za-z0-9_-]{1,128}$` entsprechen (DOM-sicher für ARIA-IDs); IDs sind innerhalb ihrer Liste eindeutig.
+- `entries[].label` ist kanonisch, 1–40 Codepunkte lang; Bezeichnungen sind case-insensitiv eindeutig.
+- `entries[].weight` ist eine ganze Zahl ∈ [1, 100].
+- `entries[].color` und `history[].color` sind Paletten-IDs.
+- `history[].entryId` ist ein String nach demselben ID-Muster (muss auf keinen existierenden Eintrag verweisen); `history[].label` ist eine Momentaufnahme; `history[].at` ist ein gültiger ISO-8601-Zeitstempel; `history` ist absteigend nach `at` sortiert (gleiche Zeitstempel sind erlaubt).
+- Die Reihenfolge von `entries` bestimmt die Reihenfolge in Liste und Rad; der Verlauf ist davon unabhängig und chronologisch.
+
+Demo-Startzustand (wenn kein gültiger Speichereintrag existiert):
+
+| Bezeichnung | Gewicht | Farbe |
+| --- | --- | --- |
+| Pizza | 1 | `coral` |
+| Sushi | 1 | `amber` |
+| Burger | 1 | `teal` |
+| Salat | 1 | `sky` |
+
+### 7.2 Konstanten
+
+Alle Konstanten leben zentral in `src/constants.js` und werden nicht im Code dupliziert.
+
+| Konstante | Wert |
+| --- | --- |
+| `MAX_ENTRIES` | 24 |
+| `MIN_ENTRIES_TO_SPIN` | 2 |
+| `LABEL_MAX_LENGTH` | 40 |
+| `WHEEL_LABEL_MAX_LENGTH` | 16 |
+| `WHEEL_LABEL_MIN_ARC_DEG` | 14 |
+| `WEIGHT_MIN` / `WEIGHT_MAX` / `WEIGHT_DEFAULT` | 1 / 100 / 1 |
+| `HISTORY_MAX` | 20 |
+| `SPIN_DURATION_MS` | 4500 |
+| `SPIN_FULL_TURNS` | 5 |
+| `SPIN_TARGET_MIN_FRACTION` / `MAX_FRACTION` | 0,10 / 0,90 |
+| `STORAGE_KEY` | `rota.state.v1` |
+| `STORAGE_VERSION` | 1 |
+| `WHEEL_VIEWBOX` / Mittelpunkt / Radius | 500 × 500 / (250, 250) / 220 |
+| `WHEEL_INK` | `#172033` |
+| `COLOR_PALETTE` | acht Einträge gemäß 5.9 |
+
+## 8. Algorithmen
+
+### 8.1 Automatische Farbvergabe
+
+Beim Hinzufügen eines Eintrags:
+
+1. Zähle für jede Palettenfarbe, wie oft sie in den bestehenden Einträgen vorkommt.
+2. Bestimme die zyklischen Nachbarn des neuen Eintrags am Listenende: den bisher letzten Eintrag und den ersten Eintrag. (Bei genau einem bestehenden Eintrag sind beide identisch; bei leerer Liste gibt es keine Nachbarn.)
+3. Wähle unter den Farben, die nicht der Farbe eines Nachbarn entsprechen, die Farbe mit der geringsten Nutzungshäufigkeit. Bei Gleichstand gewinnt die frühere Position in der Palette.
+4. Bei leerer Liste wird `coral` (Palettenposition 0) gewählt.
+
+Die Regel verhindert gleiche Farben aneinandergrenzender Segmente, solange der Nutzer nicht manuell etwas anderes wählt. Manuell gewählte Farben werden nie automatisch überschrieben.
+
+### 8.2 Zufall und gewichtete Auswahl
+
+- Zufallszahlen kommen ausschließlich aus `crypto.getRandomValues(new Uint32Array(1))`; `Math.random()` ist verboten.
+- `randomInt(maxExclusive)` für `maxExclusive > 0`: `limit = 2^32 - (2^32 % maxExclusive)`; ziehe so lange 32-Bit-Werte, bis `value < limit`; gib `value % maxExclusive` zurück. Das ist Rejection Sampling ohne Modulo-Verzerrung.
+- Gewinner: `W = Σ w_i`; `r = randomInt(W)`. Der Gewinner ist der erste Index `k` (aufsteigend ab 0), für den `r < Σ_{j=0..k} w_j` gilt.
+- Die Ziehung ist uniform über die Gewichte, unabhängig von der Segmentgeometrie. Jede Drehung ist unabhängig von vorherigen.
+- Für Tests werden Zufallsfunktion und Zeit injizierbar gemacht; die Produktion verwendet die Crypto-Implementierung.
+
+### 8.3 Geometrie und Drehplan
+
+Winkel werden in Grad im Uhrzeigersinn gemessen, 0° = 12 Uhr. Die lokale Segmentgrenze von Eintrag `i` ist:
+
+```
+arc_i = 360 * w_i / W
+s_0   = 0
+s_i   = Σ_{j < i} arc_j
+Segment i = [s_i, s_i + arc_i)
+```
+
+Die Radgruppe wird um `R` Grad im Uhrzeigersinn gedreht. Ein lokaler Punkt mit Winkel `α` erscheint dann bei `α + R`. Der Zeiger steht bei 0°, also liegt unter dem Zeiger der lokale Winkel:
+
+```
+α(R) = (-R) mod 360
+```
+
+Drehplan für Gewinner `k`:
+
+1. Wähle die Zielposition innerhalb des Gewinnersegments:
+   `f = (10 + randomInt(81)) / 100`, also `f ∈ [0,10; 0,90]` (10-%- bis 90-%-Punkt).
+   `α* = s_k + f * arc_k`.
+2. `delta = mod(-α* - R0, 360)` mit `mod(x, 360) = ((x % 360) + 360) % 360`.
+3. `R1 = R0 + SPIN_FULL_TURNS * 360 + delta`.
+4. Nach Abschluss wird die gespeicherte Rotation auf `mod(R1, 360)` normalisiert.
+
+Damit gilt `R1 > R0`, die Animation dreht sich ausschließlich vorwärts (im Uhrzeigersinn), es werden mindestens fünf volle Umdrehungen absolviert, und der Zeiger liegt am Ende bei `α*` innerhalb des Gewinnersegments. Auch wenn `R0` bereits beliebig oft gedreht oder normiert wurde, funktioniert die Formel. `f` wird nur für die Optik verwendet und verändert die Gewinnwahrscheinlichkeit nicht.
+
+Sonderfall genau ein Eintrag: Es wird kein Drehplan erzeugt; das Rad zeigt einen Vollkreis und `R = 0`.
+
+### 8.4 Animation
+
+- Dauer `D = SPIN_DURATION_MS` (4500 ms), reine Zeitmessung über die Zeitstempel von `requestAnimationFrame` bzw. `performance.now()`.
+- Fortschritt `t = clamp(elapsed / D, 0, 1)`; Easing `easeOutQuart(t) = 1 - (1 - t)^4`.
+- Rotation im Frame: `R(t) = R0 + (R1 - R0) * easeOutQuart(t)`.
+- Bei `elapsed >= D` wird exakt `R1` gesetzt, die Schleife beendet und der Abschluss genau einmal ausgeführt. Es läuft höchstens eine Animationsschleife gleichzeitig.
+- Bei `D = 0` (reduzierte Bewegung) wird sofort `R1` gesetzt und abgeschlossen, ohne `requestAnimationFrame`-Schleife.
+- Wird der Tab während der Animation in den Hintergrund geschaltet, läuft die Animation nach der Rückkehr anhand der verstrichenen Zeit zu Ende; das Ergebnis ist identisch.
+- Die Animation darf das DOM nicht neu aufbauen; sie aktualisiert nur das `transform`-Attribut der Radgruppe. Erst der Abschluss löst Neuzeichnen (Hervorhebung), Ergebnisanzeige, Ansage und Verlaufseintrag aus.
+
+### 8.5 Speicherung und Wiederherstellung
+
+- Schlüssel: `rota.state.v1`; Wert: JSON nach Abschnitt 7.1. `localStorage` wird über eine injizierbare Storage-Abstraktion angesprochen, damit Fehler und Tests kontrollierbar sind.
+- **Laden:**
+  1. Schlüssel fehlt → Demo-Zustand (7.1) erzeugen und sofort speichern.
+  2. JSON parsebar und vollständig gültig gemäß 7.1 → übernehmen.
+  3. Parsefehler, ungültiges Schema oder unbekannte Version → Rohwert nach Möglichkeit unter `rota.state.v1.backup.<timestamp>` sichern, Demo-Zustand starten, Hinweis anzeigen. Der neue Stand überschreibt den Hauptschlüssel erst bei der nächsten Speicherung.
+- **Validierung:** Alle Felder werden strikt geprüft (Typen, ID-Muster, Grenzen, Paletten-IDs, Eindeutigkeit, Sortierung des Verlaufs). Unbekannte zusätzliche Felder werden ignoriert und beim nächsten Speichern verworfen. Ist ein Pflichtfeld oder ein Eintrag ungültig, gilt der gesamte Stand als ungültig (keine stillschweigende Übernahme).
+- **Speichern:** Nach jeder Zustandsänderung (Hinzufügen, Bearbeiten, Löschen, Verschieben, Verlaufseintrag, Verlauf leeren) wird der vollständige Zustand synchron gespeichert. Schlägt `setItem` fehl (Quota, Sicherheitsfehler), bleibt der Zustand im Speicher aktuell; die App schaltet auf In-Memory-Betrieb und zeigt den Hinweis gemäß 5.7.
+- **Nicht verfügbar:** Wirft schon der Zugriff auf `localStorage` oder `getItem`, startet die App mit Demo-Daten im In-Memory-Betrieb und zeigt den Hinweis.
+- **IDs:** `crypto.randomUUID()`, sofern verfügbar; sonst 16 Zufallsbytes aus `crypto.getRandomValues` als Hex-String. Beide Formen erfüllen das ID-Muster aus Abschnitt 7.1. IDs werden für Einträge und Verlaufseinträge verwendet; ARIA-IDs werden daraus mit festen Suffixen abgeleitet.
+
+## 9. Technische Rahmenbedingungen
+
+### 9.1 Stack und Auslieferung
+
+- HTML5, CSS3, JavaScript ES2022 als native ES-Module. Kein Framework, kein TypeScript, kein Bundler, kein Transpiler, keine Laufzeitabhängigkeiten.
+- Die Seite muss über HTTP(S) ausgeliefert werden (z. B. static Hosting oder lokaler Entwicklungsserver); ein direkter Aufruf per `file://` ist nicht unterstützt, weil Browser ES-Module dort einschränken.
+- `package.json` enthält nur Metadaten und Skripte (`"type": "module"`, `npm start`, `npm test`), keine `dependencies`/`devDependencies`. Node ≥ 20 wird nur für Tests benötigt.
+- Das Rad wird als inline SVG mit `document.createElementNS` aufgebaut, nicht als Canvas und nicht über HTML-Strings.
+
+### 9.2 Zielstruktur
+
+```
+/
+├── index.html
+├── styles.css
+├── package.json
+├── SPEC.md
+├── AGENTS.md
+├── src/
+│   ├── app.js           Kompositionswurzel: DOM-Verdrahtung, transienter UI-Zustand, Ablaufsteuerung
+│   ├── constants.js     Konstanten, Palette, UI-Texte
+│   ├── state.js         reine Zustands- und Validierungsfunktionen
+│   ├── random.js        randomInt, pickWeighted, ID-Erzeugung
+│   ├── wheel-math.js    Segmente, Drehplan, Normalisierung, Easing (ohne DOM)
+│   ├── wheel-view.js    SVG-Aufbau, Rendering, Animationsschleife
+│   └── storage.js       Laden/Speichern, Schema-Prüfung, Backup, Fehlerobjekte
+└── tests/
+    ├── state.test.js
+    ├── random.test.js
+    ├── wheel-math.test.js
+    └── storage.test.js
+```
+
+Abhängigkeitsrichtung: `constants` ← alle Module; `state`, `random`, `wheel-math`, `storage` sind DOM-frei und ohne Wechselwirkung untereinander (außer `constants`); `wheel-view` nutzt `wheel-math` und `constants`; nur `app.js` kennt alle Module und das DOM. Kein Modul importiert `app.js`.
+
+### 9.3 Sicherheit und Datenschutz
+
+- Content-Security-Policy als `<meta http-equiv="Content-Security-Policy">` vor allen Ressourcen im `<head>`:
+
+  ```
+  default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'
+  ```
+
+- Keine Inline-Skripte, keine Inline-Style-Attribute, keine `on*`-Attribute, kein `eval`, kein `new Function`. Das dynamische Rad-`transform` ist ein SVG-Präsentationsattribut.
+- Nutzereingaben und Daten aus `localStorage` sind nicht vertrauenswürdig. Sie werden validiert und ausschließlich über `textContent`, `setAttribute` mit geprüften Werten oder DOM-Eigenschaften verwendet. `innerHTML`, `outerHTML`, `insertAdjacentHTML` und `document.write` sind mit Nutzerdaten verboten.
+- Keine Netzwerkanfragen zur Laufzeit (außer dem Laden der eigenen statischen Dateien), keine externen Schriften, Bibliotheken, Bilder oder APIs. Keine Cookies, keine Telemetrie, keine Tracker, keine Secrets im Repository.
+- Keine Ausgabe von Nutzereingaben in Konsole, URL oder Fehlermeldungen. Fehlermeldungen an Nutzer sind generisch und deutschsprachig.
+
+### 9.4 Kompatibilität und Performance
+
+- Zielbrowser: aktuelle Evergreen-Browser (Chrome, Edge, Firefox, Safari) sowie iOS Safari und Android Chrome, jeweils die letzten zwei Hauptversionen. Kein Internet Explorer.
+- 24 Einträge sind der Lastfall: Rendern und Zustandsänderungen sollen ohne wahrnehmbare Verzögerung erfolgen; die Animation soll 60 fps erreichen.
+- Beim Bearbeiten von Bezeichnung oder Gewicht werden nur Rad, Zusammenfassung und Anteilsanzeige aktualisiert; die Liste wird nicht vollständig neu aufgebaut, damit das fokussierte Eingabefeld stabil bleibt.
+- Bei strukturellen Listenänderungen (Hinzufügen, Löschen, Verschieben) darf neu gerendert werden; der Fokus wird anschließend gezielt gemäß 5.4 wiederhergestellt.
+- Alle Event-Listener werden genau einmal registriert (Delegation oder gezieltes Binden); es entstehen keine Listener- oder Timer-Lecks.
+
+## 10. Abnahmekriterien
+
+| ID | Szenario | Erwartetes Verhalten |
+| --- | --- | --- |
+| AC-01 | Erststart ohne Speicherstand | Vier Demo-Einträge (Pizza, Sushi, Burger, Salat), Gewicht 1, Farben `coral`, `amber`, `teal`, `sky`; alle eingeklappt; vier gleich große Segmente; Verlauf leer; Zustand gespeichert. |
+| AC-02 | „Eintrag hinzufügen“ | Eintrag „Eintrag 1“ (oder nächste freie Nummer) wird angehängt, ausgeklappt, ins Sichtfeld gescrollt; Bezeichnungsfeld fokussiert und markiert; Rad zeigt fünf Segmente. |
+| AC-03 | Eintrag ein-/ausklappen | Toggle wechselt `aria-expanded` und `hidden`; eingeklappt sind keine Formularfelder fokussierbar; nach Neuladen sind alle Einträge eingeklappt. |
+| AC-04 | Ungültige Bezeichnung | Leeres Feld, zu lange Bezeichnung (über 40 Codepunkte) oder Duplikat (auch andere Groß-/Kleinschreibung) wird nicht übernommen; `aria-invalid="true"` und passende Meldung; bei Blur wird der letzte gültige Wert wiederhergestellt. |
+| AC-05 | Gewicht ändern | Gültige ganze Zahl 1–100 aktualisiert Segmentwinkel und Anteile sofort; „1,5“, „0“, „101“ oder leer werden nicht übernommen und bei Blur zurückgesetzt. Anteile werden mit höchstens einer Nachkommastelle und Dezimalkomma angezeigt. |
+| AC-06 | Farbe | Radio-Auswahl ändert Farbe von Segment, Farbpunkt und Zusammenfassung sofort; ein neuer Eintrag erhält eine Farbe nach Abschnitt 8.1, die sich von beiden zyklischen Nachbarn unterscheidet. |
+| AC-07 | Umsortieren | „Nach oben“/„Nach unten“ ändert Listen- und Radreihenfolge sofort; Buttons sind am Rand deaktiviert; Fokus bleibt gemäß 5.4 beim verschobenen Eintrag. |
+| AC-08 | Löschen | Eintrag verschwindet aus Liste und Rad; Verlauf bleibt; Fokus gemäß 5.4; bei < 2 Einträgen ist die Rotation 0. |
+| AC-09 | Grenzen und Leerzustände | Bei 0 Einträgen Platzhalter und deaktiviertes Drehen; bei 1 Eintrag Vollkreis und deaktiviertes Drehen; bei 24 Einträgen ist Hinzufügen deaktiviert und ein Hinweis sichtbar. Eine gespeicherte leere Liste bleibt nach Neuladen leer. |
+| AC-10 | Drehung | Bei ≥ 2 Einträgen startet „Drehen“ die Animation; nach Abschluss zeigt der Zeiger auf das zuvor gezogene Gewinnersegment; Ergebnis „Gewonnen: …“, Hervorhebung, Ansage und Verlaufseintrag stimmen mit dem Gewinner überein. |
+| AC-11 | Gewichtete Zufallsauswahl | Mit injizierter Zufallsfunktion wird jeder Wert `r ∈ [0, W-1]` genau dem erwarteten Eintrag gemäß kumulativer Gewichte zugeordnet; `randomInt` verwirft Werte oberhalb der Rejection-Grenze. |
+| AC-12 | Sperre während der Drehung | Während der aktiven Drehung sind Listenänderungen wirkungslos, „Drehen“ ist `aria-disabled="true"`, das Rad `aria-busy="true"`, der Fokus bleibt auf „Drehen“; die Ansage erfolgt erst nach Abschluss und genau einmal. |
+| AC-13 | Verlauf | 21 Ziehungen ergeben 20 Verlaufseinträge, neueste zuerst; Umbenennen, Umfärben oder Löschen eines Eintrags verändert alte Einträge nicht; „Verlauf leeren“ leert sofort. |
+| AC-14 | Persistenz | Einträge, Farben, Gewichte, Reihenfolge und Verlauf bleiben nach Neuladen erhalten; Rotation, Klappzustand und aktuelles Ergebnis nicht; fehlender Schlüssel erzeugt Demo-Daten, vorhandener leerer Zustand nicht. |
+| AC-15 | Speicherfehler | Ungültiges JSON/Schema/Version: Rohwert wird nach Möglichkeit gesichert, Demo-Zustand geladen, Hinweis sichtbar. Nicht verfügbarer oder voller Speicher: App bleibt bedienbar, Hinweis erscheint einmal, keine unbehandelte Exception. |
+| AC-16 | Reduzierte Bewegung | Bei `prefers-reduced-motion: reduce` wird keine Animationsschleife gestartet; Ergebnis, Hervorhebung, Ansage und Verlauf erscheinen unmittelbar nach Auslösen. |
+| AC-17 | Tastatur und Screenreader | Alle Bedienelemente sind in DOM-Reihenfolge per Tab erreichbar; Radios nutzen Pfeiltasten; Fokus ist sichtbar; Fehlermeldungen sind verknüpft; wiederholte identische Gewinner werden erneut angesagt; das SVG hat eine vollständige Beschreibung. |
+| AC-18 | Sicherheit, Netzwerk, Layout | Keine CSP-Verstöße, keine Konsolenfehler, keine Netzwerkanfragen außer den eigenen Dateien; kein `innerHTML` mit Nutzerdaten; bei 320 px, 375 px, 900 px und 1440 px kein horizontales Scrollen und keine überlappenden Bedienelemente. |
+
+## 11. Teststrategie
+
+- **Unit-Tests (Node, `node --test`, keine Abhängigkeiten):** alle DOM-freien Module.
+  - `state`: Label-Kanonisierung und -Validierung (leer, Whitespace, 40/41 Codepunkte, Emoji, Duplikate mit Groß-/Kleinschreibung), Gewichtsgrenzen und -typen, maximale Eintragszahl, Standardbezeichnung, Unveränderlichkeit, Reihenfolge, Verlaufskapazität und Momentaufnahmen, Löschen/Ändern ohne Verlaufsänderung.
+  - `random`: Rejection Sampling mit injizierten Rohwerten und Grenzwerten, `pickWeighted` für alle `r` bei unterschiedlichen Gewichten, Fehler bei leerer Liste/nicht-positivem Maximum, ID-Fallback.
+  - `wheel-math`: Segmentgrenzen und Summe 360, Start bei 12 Uhr, Vollkreis-Sonderfall, Drehplan für beliebige `R0` (auch negativ/größer als 360), Zielwinkel liegt für alle erlaubten `f` im Gewinnersegment, `R1 > R0`, mindestens 5 volle Umdrehungen, Normalisierung, Easing-Endpunkte.
+  - `storage`: Roundtrip, fehlender Schlüssel, gültige leere Liste, ungültiges JSON, falsche Version, fehlende/ungültige Felder, unbekannte Farbe, doppelte IDs/Bezeichnungen, zu lange Listen, Backup-Aufruf, Backup-Fehler, `getItem`-/`setItem`-Ausnahmen.
+- **Browser-Prüfung (manuell, sofern kein Browser-Automationstool ausdrücklich beauftragt wurde):** Abnahmekriterien AC-01 bis AC-18 in aktuellen Browsern, Tastaturbedienung, Emulation von `prefers-reduced-motion`, Viewports 320/375/900/1440 px, Speicherfehler (z. B. Speicher in den DevTools blockieren, beschädigten Wert setzen), Netzwerk-Tab und CSP-Konsole.
+- **Statische Prüfung:** Suche nach verbotenen APIs (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, `Math.random`, `console.log`) im Produktivcode; CSP-Meta-Tag vorhanden; keine externen URLs in `index.html`, `styles.css` oder `src/`.
+- Tests, die Zufall oder Zeit benötigen, sind deterministisch (injizierte Funktionen, feste Zeitpunkte) und dürfen nicht flaky sein.

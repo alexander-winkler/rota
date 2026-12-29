@@ -1,0 +1,191 @@
+# AGENTS.md – Arbeitsanweisungen für Coding-Agents
+
+## 1. Projektüberblick
+
+**rota** ist eine rein clientseitige Single-Page-Web-App: Aus einer ein- und ausklappbaren Liste wird ein animiertes, gewichtetes Glücksrad gebaut. Die Oberfläche ist deutsch, die App benötigt kein Backend, keinen Build-Schritt und keine externen Abhängigkeiten und läuft vollständig im Browser. Der aktuelle Speicherstand liegt in `localStorage`.
+
+**Aktueller Stand:** Die MVP-Implementierung liegt in `index.html`, `styles.css`, `src/` und `tests/`; die Befehle unten stehen zur Verfügung. Die folgenden Pfade und die `package.json` beschreiben diesen umgesetzten Stand.
+
+## 2. Verbindliche Quellen und Rangfolge
+
+1. **`SPEC.md`** ist die fachliche und technische Wahrheit: Verhalten, Konstanten, Datenmodell, Algorithmen, Abnahmekriterien.
+2. **`AGENTS.md`** (diese Datei) regelt, *wie* gearbeitet wird: Architektur, Konventionen, Prüfungen, Definition of Done.
+3. Der bestehende Code und die Tests zeigen den umgesetzten Stand.
+
+Bei Widersprüchen nicht raten und nicht stillschweigend abweichen. Wenn eine Anforderung mehrdeutig ist, die kleinste mit `SPEC.md` vereinbare Lösung wählen und die Annahme im Abschlussbericht nennen. Wenn sichtbares Verhalten, Datenmodell, Konstanten oder Abnahmekriterien geändert werden müssten, zuerst `SPEC.md` aktualisieren oder beim Nutzer nachfragen. `AGENTS.md` bei geänderten Arbeitsregeln ebenfalls aktualisieren.
+
+## 3. Nicht verhandelbare Leitplanken
+
+### 3.1 Stack und Abhängigkeiten
+
+- HTML5, CSS3 und JavaScript ES2022 als native ES-Module. **Kein Framework, kein TypeScript, kein Bundler, kein Transpiler.**
+- Keine Laufzeitabhängigkeiten. `package.json` enthält nur Metadaten und Skripte, keine `dependencies`/`devDependencies`. Neue Abhängigkeiten – auch reine Dev-Abhängigkeiten wie Playwright oder ESLint – nur nach ausdrücklicher Zustimmung des Nutzers.
+- Kein Build-Schritt. Die Seite wird statisch über HTTP(S) ausgeliefert; `file://` ist nicht unterstützt.
+- Das Rad ist ein inline aufgebautes SVG (`document.createElementNS`), kein Canvas, kein HTML-String.
+- Konstanten und Palettenwerte leben ausschließlich in `src/constants.js`; keine duplizierten Zahlen im Code.
+
+### 3.2 Sicherheit und Datenschutz
+
+- Rein clientseitig: keine Backends, APIs, Telemetrie, Cookies, Tracker, externen Schriften/Bilder/CDNs, keine Secrets, keine Netzwerkanfragen über die eigenen statischen Dateien hinaus.
+- Die CSP aus `SPEC.md` (Abschnitt 9.3) steht als `<meta>`-Tag vor allen Ressourcen im `<head>`. Keine Inline-Skripte, keine Inline-Styles, keine `on*`-Attribute, kein `eval`, kein `new Function`.
+- Radrotation ausschließlich über das SVG-Präsentationsattribut `transform="rotate(R 250 250)"`, nicht über `style.transform`.
+- Nutzereingaben und `localStorage`-Daten sind nicht vertrauenswürdig: erst validieren, dann verwenden. Niemals `innerHTML`, `outerHTML`, `insertAdjacentHTML` oder `document.write` mit Nutzerdaten. Texte über `textContent` setzen, Attribute nur mit geprüften Werten.
+- Keine Nutzereingaben in Konsole, URL oder Fehlermeldungen ausgeben. Fehlermeldungen an Nutzer sind generisch, deutsch und enthalten keinen Rohinhalt gespeicherter Daten.
+- Keine `console.log`-Ausgaben im Produktivcode.
+
+### 3.3 Korrektheit des Glücksrads
+
+- Zufall ausschließlich über `crypto.getRandomValues` mit Rejection Sampling (`SPEC.md` 8.2). **`Math.random()` ist verboten.**
+- Der Gewinner wird **vor** der Animation gezogen. Die Animation ist rein visuell und darf das Ergebnis nicht bestimmen.
+- Anteile werden für Geometrie und Wahrscheinlichkeit aus den Rohgewichten berechnet; gerundete Prozentanzeigen nie weiterverrechnen.
+- Der Drehplan folgt exakt `SPEC.md` 8.3/8.4: `α* = s_k + f * arc_k`, `delta = mod(-α* - R0, 360)`, `R1 = R0 + 5 * 360 + delta`, Easing `1 - (1 - t)^4`, Dauer 4500 ms, danach Normalisierung auf `mod(R1, 360)`.
+- Sonderfälle sind Pflicht: 0 Einträge (Platzhalter), 1 Eintrag (Vollkreis, kein Spin, Rotation 0), 24 Einträge (Maximum), beliebiges/negatives `R0`, Hintergrund-Tab, `prefers-reduced-motion`.
+- Während einer aktiven Drehung sind listenverändernde Befehle im Handler abzuweisen, nicht nur optisch zu sperren. Der Spin-Button nutzt `aria-disabled="true"` statt `disabled`, damit er den Fokus nicht verliert. Vor dem Deaktivieren der Listen-Bedienelemente wird der Fokus explizit auf „Drehen“ gesetzt.
+- Reduzierte Bewegung wird bei jedem Spin-Start neu geprüft (`matchMedia('(prefers-reduced-motion: reduce)')`); dann keine `requestAnimationFrame`-Schleife.
+- Der Live-Bereich wird zu Beginn einer Drehung geleert und nach Abschluss genau einmal befüllt – nicht pro Frame und nicht bei jedem Tastendruck. Gleiche Gewinner hintereinander werden dadurch erneut angesagt.
+
+### 3.4 DOM, Fokus und Barrierefreiheit
+
+- Fokussierte Elemente dürfen nicht ersetzt werden. Beim Tippen in Bezeichnung oder Gewicht nur Rad, Zusammenfassung und Anteilsanzeige gezielt aktualisieren; die Liste **nicht** neu rendern. Ein ungültiger Entwurf bleibt im Eingabefeld und wird bei `blur`/Enter auf den gespeicherten Wert zurückgesetzt.
+- Strukturelle Änderungen (Hinzufügen, Löschen, Verschieben) dürfen die Liste neu rendern. Fokus danach gezielt wiederherstellen:
+  - Hinzufügen: Bezeichnungsfeld des neuen Eintrags, Text markiert.
+  - Löschen: Toggle des nächsten Eintrags, sonst des vorherigen, sonst „Eintrag hinzufügen“.
+  - Verschieben: gedrückter Button, falls noch aktiv, sonst der andere Verschieben-Button desselben Eintrags.
+- Klappzustand: Toggle-Button mit `aria-expanded`, gesteuerter Bereich mit `hidden`; beim Laden alles eingeklappt; neuer Eintrag ausgeklappt; nicht persistieren.
+- Barrierefreiheit ist Teil jeder Änderung, nicht Nacharbeit: semantisches HTML, sichtbarer Fokus, 44-px-Ziele, Kontraste gemäß `SPEC.md`, deutsche zugängliche Namen, keine Information nur über Farbe, keine Fokusfallen, keine globalen Tastenkürzel.
+- Übergänge und Klapp-Animationen unter `prefers-reduced-motion` deaktivieren.
+
+### 3.5 Persistenz und Fehlerverhalten
+
+- Persistiert wird nur `{ version, entries, history }` unter `rota.state.v1`. Rotation, Klappzustand, Ergebnis, Banner und Entwürfe sind transient; Anteile und Segmente sind abgeleitet.
+- Jede Zustandsänderung wird sofort gespeichert. Schlägt `setItem` fehl oder ist `localStorage` nicht verfügbar, läuft die App im In-Memory-Betrieb weiter und zeigt den Hinweis aus `SPEC.md` 5.7 genau einmal pro Sitzung. Keine unbehandelten Exceptions.
+- Beim Laden strikt validieren. Ungültiges JSON/Schema/unbekannte Version: Rohwert nach Möglichkeit unter `rota.state.v1.backup.<timestamp>` sichern, Demo-Zustand starten, Hinweis zeigen und den Hauptschlüssel nicht vor der nächsten regulären Speicherung überschreiben.
+- Eine gültige gespeicherte leere Liste bleibt leer. Demo-Daten werden **nur** erzeugt, wenn der Schlüssel fehlt (oder der Stand ungültig ist), niemals bei `entries.length === 0`.
+- Schemaänderungen nur mit neuer Version/Migration und Tests; keine stillschweigende Inkompatibilität. Unbekannte Zusatzfelder werden ignoriert und beim Speichern verworfen.
+- Verlaufseinträge sind Momentaufnahmen (`label`, `color`, `at`); Umbenennen, Umfärben oder Löschen von Einträgen darf sie nicht verändern.
+
+## 4. Zielstruktur und Modulgrenzen
+
+```
+/
+├── index.html
+├── styles.css
+├── package.json
+├── SPEC.md
+├── AGENTS.md
+├── src/
+│   ├── app.js           Kompositionswurzel: DOM-Verdrahtung, transienter UI-Zustand, Ablaufsteuerung
+│   ├── constants.js     Konstanten, Palette, UI-Texte
+│   ├── state.js         reine Zustands- und Validierungsfunktionen
+│   ├── random.js        randomInt, pickWeighted, ID-Erzeugung
+│   ├── wheel-math.js    Segmente, Drehplan, Normalisierung, Easing (ohne DOM)
+│   ├── wheel-view.js    SVG-Aufbau, Rendering, Animationsschleife
+│   └── storage.js       Laden/Speichern, Schema-Prüfung, Backup, Fehlerobjekte
+└── tests/
+    ├── state.test.js
+    ├── random.test.js
+    ├── wheel-math.test.js
+    └── storage.test.js
+```
+
+Regeln:
+
+- `state.js`, `random.js`, `wheel-math.js` und `storage.js` sind DOM-frei und untereinander nur von `constants.js` abhängig. Sie sind vollständig per Node testbar.
+- `wheel-view.js` kennt nur `wheel-math.js`, `constants.js` und das DOM; es enthält keine Geschäftsregeln (keine Gewichtsvalidierung, keine Farbvergabe, keine Persistenz).
+- Nur `app.js` kennt alle Module und das DOM. Kein anderes Modul importiert `app.js`.
+- `storage.js` bekommt die Storage-Instanz injiziert (oder eine gleichwertige Abstraktion), damit Fehlerfälle testbar sind. Zufallsfunktionen in `random.js` sowie Zeit- und ID-Erzeugung (z. B. für Verlaufseinträge) sind als Parameter injizierbar, damit Tests deterministisch bleiben.
+- Tests spiegeln die DOM-freien Module. DOM-Verhalten wird über die Browser-Prüfung (Abschnitt 7) abgesichert, solange kein Browser-Automationstool beauftragt ist.
+
+Datenfluss: `DOM-Ereignis → Guard (z. B. aktive Drehung) → reine Zustandsfunktion → speichern → betroffene Darstellung aktualisieren`. Der Zustand wird immutabel aktualisiert und nie direkt von Render-Code verändert. Es gibt keine globalen veränderlichen Singleton-Zustände außerhalb der Kompositionswurzel `app.js`.
+
+## 5. Befehle
+
+Voraussetzung: Node ≥ 20 für Tests, Python 3 für den lokalen Server.
+
+| Zweck | Befehl |
+| --- | --- |
+| Abhängigkeiten | keine – `npm install` ist nicht nötig |
+| Dev-Server | `npm start` (führt `python3 -m http.server 4173` aus) |
+| Aufruf im Browser | `http://localhost:4173` |
+| Alle Unit-Tests | `npm test` (führt `node --test` aus) |
+| Einzelne Testdatei | `node --test tests/state.test.js` |
+| Gezielte Tests | `node --test --test-name-pattern="…"` |
+
+Verwendete `package.json` ohne Abhängigkeiten:
+
+```json
+{
+  "name": "rota",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 4173",
+    "test": "node --test"
+  }
+}
+```
+
+Es gibt bewusst keinen Lint-, Typecheck- oder Build-Befehl, solange keine entsprechenden Werkzeuge genehmigt wurden. Erfinde keine Skripte, die nicht existieren; aktualisiere diese Tabelle, wenn Skripte hinzukommen.
+
+## 6. Arbeitsweise
+
+1. **Kontext lesen:** `SPEC.md` (insbesondere die betroffenen Abschnitte und Abnahmekriterien), diese Datei und den relevanten Code/die Tests lesen.
+2. **Klein schneiden:** In vertikalen, testbaren Scheiben arbeiten. Keine Drive-by-Refactorings, keine Umbenennungen ohne Anlass, keine ungefragten Extras.
+3. **Spezifikationstreue:** Nichts aus „Nicht im MVP“ oder „Spätere Erweiterungen“ umsetzen, ohne den Nutzer zu fragen und `SPEC.md` zu aktualisieren. Keine neuen UI-Texte, Konstanten oder Verhaltensweisen erfinden, die der Spezifikation widersprechen.
+4. **Testen:** Jede Änderung an Logik braucht Unit-Tests. Randfälle und Fehlerpfade gehören dazu, nicht nur der Happy Path. Keine Tests mit echtem Zufall oder echter Wanduhr; deterministisch arbeiten.
+5. **Browser prüfen:** Bei Änderungen an UI, DOM, CSS, Fokus oder Animation die betroffenen Abnahmekriterien im Browser durchspielen (Abschnitt 7). Ehrlich berichten, was geprüft wurde und was nicht; „fertig“ ohne ausgeführte Tests ist unzulässig.
+6. **Dokumentation pflegen:** Ändern sich Verhalten, Konstanten, Schema, Struktur oder Arbeitsregeln, `SPEC.md` und/oder `AGENTS.md` im selben Arbeitsschritt aktualisieren. Die Spezifikation ist kein nachträgliches Protokoll.
+7. **Kein Git-Eingriff ohne Auftrag:** Kein `git init`, keine Commits, keine Branches, keine Remotes anlegen, solange der Nutzer das nicht verlangt.
+
+## 7. Prüfung im Browser
+
+Die App über `http://localhost:4173` laden. Mindestens prüfen, soweit betroffen:
+
+- **Konsole/Netzwerk:** keine Fehler, keine CSP-Verstöße, keine externen Requests.
+- **Kernablauf:** Demo-Einträge, Hinzufügen (Fokus im Bezeichnungsfeld), Einklappen, Bearbeiten, Umsortieren, Löschen, Drehen, Ergebnis, Verlauf, Neuladen.
+- **Sperre:** Während der Drehung sind Listenänderungen und ein erneutes Drehen nicht auslösbar; Fokus bleibt auf „Drehen“; Ansage erst am Ende.
+- **Reduzierte Bewegung:** In den DevTools `prefers-reduced-motion: reduce` emulieren; Ergebnis erscheint ohne Animation.
+- **Tastatur:** Kompletter Durchlauf nur mit Tab/Shift+Tab/Enter/Leertaste/Pfeiltasten; Fokus immer sichtbar; nach Hinzufügen/Löschen/Verschieben gemäß `SPEC.md` 5.4.
+- **Screenreader-Struktur:** `aria-expanded`/`hidden` synchron, SVG-Beschreibung vorhanden, Fehlermeldungen verknüpft, Live-Bereich vorhanden.
+- **Layout:** Viewports 320 px, 375 px, 900 px und 1440 px; kein horizontales Scrollen, keine überlappenden Elemente, Rad vollständig sichtbar.
+- **Speicher:** Einträge anlegen und neu laden; `localStorage` in den DevTools blockieren bzw. `rota.state.v1` beschädigen und Verhalten gemäß `SPEC.md` 5.7/8.5 prüfen.
+
+## 8. Code-Konventionen
+
+- **Sprache:** Code, Identifier, Kommentare und Testnamen auf Englisch; sichtbare UI-Texte, `aria-label`, Fehlermeldungen und Dokumentation auf Deutsch. `Intl`-Formatierung mit `de-DE` (Prozente mit Dezimalkomma, Datum/Zeit lokal).
+- **JavaScript:** ES2022-Module, 2 Leerzeichen Einrückung, einfache Anführungszeichen, Semikolons, abschließende Kommas; `const` als Standard, `===`/`!==`, kein `var`, keine IIFEs, keine globalen Variablen. Benannte Exporte bevorzugen. Funktionen klein und fokussiert halten; Kommentare erklären Gründe und Fallstricke (Geometrie, CSP, Fokus), nicht den Code.
+- **DOM:** Ereignisse über `addEventListener` (Delegation oder gezieltes Binden), keine Inline-Handler. Stabile `data-entry-id`-Attribute für Fokus und Zuordnung. ARIA-IDs aus der Eintrags-ID plus festem Suffix ableiten. Keine `id`-Kollisionen.
+- **Zustand:** Reine Funktionen liefern neue Objekte/Arrays zurück, keine Mutation von Eingaben. Das Modell enthält nur gültige Werte. Abgeleitete Werte werden bei Bedarf berechnet, nicht gespeichert. Guards (z. B. aktive Drehung, Maximalzahl) stehen an einer Stelle und werden nicht über die UI verstreut dupliziert.
+- **CSS:** Eigene Datei `styles.css`, Custom Properties in `:root` für Farben, Abstände, Radien und Schatten; sprechende Komponentenklassen (z. B. `.wheel`, `.entry`, `.entry__toggle`, `.history`), kein Utility-Framework. Mobile first, Breakpoint 900 px. `rem` für Schrift, `:focus-visible`, `[hidden] { display: none !important; }`, `prefers-reduced-motion`. Keine externen Ressourcen, keine Inline-Styles.
+- **Barrierefreiheit:** Deutsche UI-Texte in `constants.js` oder den UI-Modulen bündeln, keine verstreuten Literale für dieselbe Meldung. Prozentanzeige: `Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 })`. Radbeschriftung codepoint-sicher mit `Array.from(label)` kürzen.
+- **Fehlerbehandlung:** Keine leeren `catch`-Blöcke. Speicher- und Validierungsfehler werden in erwartete Ergebnisse/Fehlerobjekte übersetzt und an einer Stelle in nutzbare Hinweise umgesetzt.
+
+## 9. Verbotene Muster (häufige Fehlerquellen)
+
+- `Math.random()` für Zufall oder IDs; Gewinner aus dem Endwinkel der Animation ableiten.
+- Gesamte Liste bei jedem Tastendruck neu rendern und dadurch Fokus verlieren.
+- Den Spin-Button während der Drehung nativ deaktivieren und dadurch Fokus verlieren.
+- Gerundete Prozentwerte für `arc_i`, Wahrscheinlichkeiten oder Tests verwenden.
+- `R1` ohne die vollen Umläufe oder ohne Modulo-Normalisierung berechnen; `R0` als 0 annehmen.
+- Bei einem Eintrag einen 360°-SVG-Bogen mit identischem Start- und Endpunkt zeichnen (statt Vollkreis).
+- Demo-Daten bei `entries.length === 0` neu einsetzen oder Klappzustand/Rotation/Ergebnis persistieren.
+- Beschädigten Speicherstand vor dem Backup überschreiben; Storage-Fehler ungefangen lassen.
+- `innerHTML` mit Labels, Farben oder anderen Nutzerdaten; Inline-Styles oder Inline-Skripte wegen CSP.
+- Live-Bereich pro Animationsframe oder für jeden Tastendruck aktualisieren.
+- Farbe als einziges Unterscheidungsmerkmal; Fehlermeldung ohne `aria-describedby`; Fokus nach Löschen/Hinzufügen/Verschieben verlieren.
+- Auto-Farbwahl ohne Berücksichtigung beider zyklischer Nachbarn (erstes und letztes Segment).
+- Konstanten oder UI-Texte an mehreren Stellen duplizieren.
+
+## 10. Definition of Done
+
+Eine Aufgabe ist fertig, wenn:
+
+- [ ] die Umsetzung `SPEC.md` inklusive der betroffenen Abnahmekriterien erfüllt und keine „Nicht im MVP“-Funktion enthält,
+- [ ] Unit-Tests für alle geänderten DOM-freien Regeln und Randfälle ergänzt/angepasst sind und `npm test` grün ist,
+- [ ] die betroffenen Browser-Prüfungen aus Abschnitt 7 durchgeführt wurden (oder transparent dokumentiert ist, was nicht möglich war),
+- [ ] Tastaturbedienung, Fokusführung, `aria`-Zustände, Kontraste und reduzierte Bewegung für die Änderung geprüft sind,
+- [ ] keine CSP-Verstöße, keine Konsolenfehler, keine externen Requests und keine verbotenen APIs im Produktivcode vorhanden sind,
+- [ ] Speicherfehler und beschädigte Daten bei betroffenen Änderungen berücksichtigt und getestet sind,
+- [ ] `SPEC.md`/`AGENTS.md` bei geändertem Verhalten, Konstanten, Schema oder Struktur aktualisiert wurden,
+- [ ] keine neuen Abhängigkeiten, Secrets, generierten Artefakte oder ungefragten Extras enthalten sind,
+- [ ] der Abschlussbericht knapp nennt: was geändert wurde, welche Tests/Prüfungen liefen und welche Annahmen oder offenen Punkte es gibt.
