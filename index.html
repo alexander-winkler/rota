@@ -24,14 +24,7 @@
         <div class="page-header__intro">
           <p class="eyebrow"><span class="eyebrow__dot" aria-hidden="true"></span>rota</p>
           <h1>Glücksrad</h1>
-          <p class="lede">
-            Deine Liste, dein Rad: Einträge bearbeiten, Rad drehen, Gewinner feiern.
-          </p>
         </div>
-        <p class="privacy-note">
-          <span class="privacy-note__dot" aria-hidden="true"></span>
-          Alles bleibt in deinem Browser.
-        </p>
       </div>
     </header>
 
@@ -70,6 +63,23 @@
           </button>
         </div>
         <p id="list-limit-hint" class="hint" hidden></p>
+        <div class="value-list">
+          <label class="field-label" for="value-list-input">Werteliste einfügen</label>
+          <textarea
+            id="value-list-input"
+            class="text-input value-list__input"
+            rows="2"
+            autocomplete="off"
+            aria-describedby="value-list-help value-list-error"
+          ></textarea>
+          <p id="value-list-help" class="hint value-list__hint">
+            Ein Wert pro Zeile oder durch Komma, Semikolon bzw. Tab getrennt.
+          </p>
+          <p id="value-list-error" class="field-error" data-error="value-list" hidden></p>
+          <button id="value-list-button" class="button button--secondary" type="button">
+            Liste übernehmen
+          </button>
+        </div>
         <div id="empty-state" class="empty-state" hidden>
           <p>Noch keine Einträge. Füge mindestens zwei hinzu.</p>
         </div>
