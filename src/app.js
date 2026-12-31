@@ -16,7 +16,6 @@ import {
 import {
   addEntriesFromList,
   addEntry,
-  addHistory,
   clearHistory,
   createDemoState,
   deleteEntries,
@@ -24,9 +23,11 @@ import {
   getEntry,
   moveEntry,
   parseWeight,
+  recordSpinResult,
   updateEntryColor,
   updateEntryLabel,
   updateEntryWeight,
+  updateRemoveDrawn,
   updateTitle,
   validateLabel,
   validateTitle,
@@ -45,6 +46,9 @@ const dom = {
   titleEditor: document.getElementById('title-editor'),
   titleInput: document.getElementById('title-input'),
   titleError: document.getElementById('title-error'),
+  settingsButton: document.getElementById('settings-button'),
+  settingsPanel: document.getElementById('settings-panel'),
+  removeDrawnCheckbox: document.getElementById('remove-drawn-checkbox'),
   shareButton: document.getElementById('share-button'),
   shareStatus: document.getElementById('share-status'),
   shareFallback: document.getElementById('share-fallback'),
@@ -312,6 +316,11 @@ function renderTitle() {
   document.title = `${state.title}${TEXT.documentTitleSuffix}`;
   const segments = computeSegments(state.entries);
   wheelView.setAriaLabel(buildWheelAriaLabel(segments));
+}
+
+function renderSettings() {
+  dom.removeDrawnCheckbox.checked = Boolean(state.removeDrawn);
+  dom.removeDrawnCheckbox.disabled = ui.activeSpin !== null;
 }
 
 function renderWheel() {
@@ -1055,6 +1064,39 @@ function handleListKeydown(event) {
 }
 
 /* --------------------------------------------------------------------------
+   Konfiguration
+   -------------------------------------------------------------------------- */
+
+function handleSettingsClick() {
+  const willOpen = dom.settingsPanel.hidden;
+  dom.settingsPanel.hidden = !willOpen;
+  dom.settingsButton.setAttribute('aria-expanded', String(willOpen));
+}
+
+function handleSettingsKeydown(event) {
+  if (event.key !== 'Escape' || dom.settingsPanel.hidden) return;
+
+  event.preventDefault();
+  dom.settingsPanel.hidden = true;
+  dom.settingsButton.setAttribute('aria-expanded', 'false');
+  dom.settingsButton.focus();
+}
+
+function handleRemoveDrawnChange() {
+  if (ui.activeSpin) {
+    renderSettings();
+    return;
+  }
+
+  const nextState = updateRemoveDrawn(state, dom.removeDrawnCheckbox.checked);
+  if (nextState !== state) {
+    state = nextState;
+    persistState();
+  }
+  renderSettings();
+}
+
+/* --------------------------------------------------------------------------
    Titel bearbeiten und Teilen
    -------------------------------------------------------------------------- */
 
@@ -1242,13 +1284,22 @@ function finishSpin(spin) {
 
   ui.rotationDeg = spin.plan.finalRotationDeg;
 
-  const nextState = addHistory(state, spin.winnerId, {
+  const nextState = recordSpinResult(state, spin.winnerId, {
     id: createId(),
     at: new Date().toISOString(),
   });
   if (nextState !== state) {
+    const winnerRemoved = nextState.entries.length < state.entries.length;
     state = nextState;
     persistState();
+
+    if (winnerRemoved) {
+      ui.expandedIds.delete(spin.winnerId);
+      ui.deleteCandidates.delete(spin.winnerId);
+      if (state.entries.length < MIN_ENTRIES_TO_SPIN) {
+        ui.rotationDeg = 0;
+      }
+    }
   }
 
   ui.result = {
@@ -1262,6 +1313,7 @@ function finishSpin(spin) {
   renderResult();
   renderList();
   renderHistory();
+  renderSettings();
   updateSpinAvailability();
   announceWinner(spin.winnerLabel);
 }
@@ -1305,6 +1357,7 @@ function startSpin() {
   renderResult();
   renderList();
   renderHistory();
+  renderSettings();
   updateSpinAvailability();
 
   const durationMs = prefersReducedMotion() ? 0 : SPIN_DURATION_MS;
@@ -1324,6 +1377,7 @@ function renderAll() {
   renderList();
   renderResult();
   renderHistory();
+  renderSettings();
   updateSpinAvailability();
 }
 
@@ -1332,6 +1386,9 @@ function bindEvents() {
   dom.titleInput.addEventListener('input', handleTitleInput);
   dom.titleInput.addEventListener('keydown', handleTitleKeydown);
   dom.titleEditor.addEventListener('focusout', handleTitleFocusOut);
+  dom.settingsButton.addEventListener('click', handleSettingsClick);
+  dom.settingsPanel.addEventListener('keydown', handleSettingsKeydown);
+  dom.removeDrawnCheckbox.addEventListener('change', handleRemoveDrawnChange);
   dom.shareButton.addEventListener('click', handleShare);
 
   dom.spinButton.addEventListener('click', startSpin);

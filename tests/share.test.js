@@ -38,6 +38,7 @@ function makeState(overrides = {}) {
         at: '2026-12-29T12:00:00.000Z',
       },
     ],
+    removeDrawn: false,
     ...overrides,
   };
 }
@@ -56,8 +57,8 @@ async function compressedToken(value) {
   return `z${Buffer.from(buffer).toString('base64url')}`;
 }
 
-test('encoded share payload contains only title and entries, no ids or history', async () => {
-  const state = makeState();
+test('encoded share payload contains title, entries and setting, but no ids or history', async () => {
+  const state = makeState({ removeDrawn: true });
   const result = await encodeShareState(state, { compress: false });
   assert.equal(result.ok, true);
   assert.ok(result.token.startsWith('j'));
@@ -71,14 +72,15 @@ test('encoded share payload contains only title and entries, no ids or history',
       ['Pizza', 1, 0],
       ['Sushi', 3, 1],
     ],
+    d: true,
   });
   assert.equal(json.includes('entry-1'), false);
   assert.equal(json.includes('history'), false);
   assert.equal(json.includes('entryId'), false);
 });
 
-test('plain round trip restores title and entries with fresh ids and empty history', async () => {
-  const state = makeState({ title: 'Mittagspause' });
+test('plain round trip restores title, entries and setting with fresh ids and empty history', async () => {
+  const state = makeState({ title: 'Mittagspause', removeDrawn: true });
   const encoded = await encodeShareState(state, { compress: false });
   const decoded = await decodeShareState(encoded.token, seqIds());
 
@@ -91,8 +93,24 @@ test('plain round trip restores title and entries with fresh ids and empty histo
       { id: 'shared-2', label: 'Sushi', weight: 3, color: 'amber' },
     ],
     history: [],
+    removeDrawn: true,
   });
   assert.notEqual(decoded.state.entries[0].id, state.entries[0].id);
+});
+
+test('legacy v1 share tokens decode with removeDrawn off', async () => {
+  const token = plainToken({
+    v: 1,
+    t: 'Glücksrad',
+    e: [['Pizza', 1, 0]],
+  });
+  const decoded = await decodeShareState(token, seqIds('legacy'));
+  assert.equal(decoded.ok, true);
+  assert.equal(decoded.state.removeDrawn, false);
+  assert.equal(decoded.state.version, STORAGE_VERSION);
+  assert.deepEqual(decoded.state.entries, [
+    { id: 'legacy-1', label: 'Pizza', weight: 1, color: 'coral' },
+  ]);
 });
 
 test('compressed round trip handles unicode, empty lists and the maximum entry count', async (t) => {
@@ -120,6 +138,7 @@ test('compressed round trip handles unicode, empty lists and the maximum entry c
   assert.equal(decoded.state.title, 'Große Runde');
   assert.equal(decoded.state.entries.length, MAX_ENTRIES);
   assert.equal(decoded.state.history.length, 0);
+  assert.equal(decoded.state.removeDrawn, false);
   assert.deepEqual(
     decoded.state.entries.map(({ label, weight, color }) => ({ label, weight, color })),
     entries.map(({ label, weight, color }) => ({ label, weight, color })),
@@ -140,6 +159,7 @@ test('encode rejects invalid state and duplicate labels without throwing', async
     makeState({ title: '' }),
     makeState({ title: ' Titel' }),
     makeState({ title: 'x'.repeat(41) }),
+    makeState({ removeDrawn: 'yes' }),
     makeState({ entries: 'nope' }),
     makeState({ entries: [{ id: 'e', label: ' Pizza', weight: 1, color: 'coral' }] }),
     makeState({ entries: [{ id: 'e', label: 'Pizza', weight: 0, color: 'coral' }] }),
@@ -182,21 +202,25 @@ test('decode rejects malformed tokens, payloads, sizes and invalid ids', async (
     'jAAAAA',
     plainToken('not json'),
     plainToken('[]'),
-    plainToken({ v: 2, t: 'Glücksrad', e: [] }),
-    plainToken({ v: SHARE_VERSION, t: '', e: [] }),
-    plainToken({ v: SHARE_VERSION, t: ' Titel', e: [] }),
-    plainToken({ v: SHARE_VERSION, t: 'x'.repeat(41), e: [] }),
-    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: 'nope' }),
+    plainToken({ v: 3, t: 'Glücksrad', e: [] }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [] }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [], d: 'yes' }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [], d: 1 }),
+    plainToken({ v: SHARE_VERSION, t: '', e: [], d: false }),
+    plainToken({ v: SHARE_VERSION, t: ' Titel', e: [], d: false }),
+    plainToken({ v: SHARE_VERSION, t: 'x'.repeat(41), e: [], d: false }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: 'nope', d: false }),
     plainToken({
       v: SHARE_VERSION,
       t: 'Glücksrad',
+      d: false,
       e: Array.from({ length: MAX_ENTRIES + 1 }, (_, index) => [`E${index}`, 1, 0]),
     }),
-    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza']] }),
-    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 1, 0, 'extra']] }),
-    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [[' Pizza', 1, 0]] }),
-    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['', 1, 0]] }),
-    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['x'.repeat(41), 1, 0]] }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza']], d: false }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 1, 0, 'extra']], d: false }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [[' Pizza', 1, 0]], d: false }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['', 1, 0]], d: false }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['x'.repeat(41), 1, 0]], d: false }),
     plainToken({
       v: SHARE_VERSION,
       t: 'Glücksrad',
@@ -204,12 +228,18 @@ test('decode rejects malformed tokens, payloads, sizes and invalid ids', async (
         ['Pizza', 1, 0],
         ['pizza', 1, 1],
       ],
+      d: false,
     }),
-    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 0, 0]] }),
-    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 101, 0]] }),
-    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 1.5, 0]] }),
-    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 1, -1]] }),
-    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 1, COLOR_PALETTE.length]] }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 0, 0]], d: false }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 101, 0]], d: false }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 1.5, 0]], d: false }),
+    plainToken({ v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 1, -1]], d: false }),
+    plainToken({
+      v: SHARE_VERSION,
+      t: 'Glücksrad',
+      e: [['Pizza', 1, COLOR_PALETTE.length]],
+      d: false,
+    }),
     `j${Buffer.from([0xff, 0xfe]).toString('base64url')}`,
   ];
 
@@ -222,13 +252,21 @@ test('decode rejects malformed tokens, payloads, sizes and invalid ids', async (
     const malformedDeflate = `z${Buffer.from([0xff, 0xff, 0xff]).toString('base64url')}`;
     assert.deepEqual(await decodeShareState(malformedDeflate, idFactory), { ok: false });
 
-    const valid = { v: SHARE_VERSION, t: 'Glücksrad', e: [['Pizza', 1, 0]] };
-    assert.equal((await decodeShareState(await compressedToken(valid), idFactory)).ok, true);
+    const valid = {
+      v: SHARE_VERSION,
+      t: 'Glücksrad',
+      e: [['Pizza', 1, 0]],
+      d: true,
+    };
+    const decodedValid = await decodeShareState(await compressedToken(valid), idFactory);
+    assert.equal(decodedValid.ok, true);
+    assert.equal(decodedValid.state.removeDrawn, true);
 
     const tooLarge = {
       v: SHARE_VERSION,
       t: 'Glücksrad',
       e: [['Pizza', 1, 0]],
+      d: false,
       padding: 'x'.repeat(SHARE_JSON_MAX_BYTES + 1),
     };
     const largeToken = await compressedToken(tooLarge);

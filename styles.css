@@ -247,9 +247,73 @@ h1 {
   min-width: 0;
 }
 
+.page-header__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .share-status {
   max-width: 26rem;
   margin: 0;
+}
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-width: var(--layout-max);
+  margin: 0.75rem auto 0;
+  padding: 0 var(--page-gutter);
+}
+
+.settings-panel .field-label {
+  margin: 0;
+}
+
+.settings-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0.35rem 0.65rem;
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.settings-option:hover:not(:has(input:disabled)) {
+  border-color: var(--color-border-strong);
+}
+
+.settings-option:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.settings-option:has(input:focus-visible) {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.settings-option input[type='checkbox'] {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--color-ink);
+}
+
+.settings-panel__hint {
+  margin: 0;
+  max-width: 38rem;
 }
 
 .share-fallback {

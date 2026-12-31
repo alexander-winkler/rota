@@ -2,7 +2,7 @@
 
 | Merkmal | Wert |
 | --- | --- |
-| Version | 1.3 (MVP + Werteliste + Mehrfachlöschung + Titel + Teilen-Link) |
+| Version | 1.4 (MVP + Werteliste + Mehrfachlöschung + Titel + Teilen-Link + Gezogene Werte entnehmen) |
 | Datum | 2026-12-31 |
 | Status | Umsetzungsreif |
 | Oberfläche | Deutsch (`lang="de"`) |
@@ -11,7 +11,7 @@
 
 ## 1. Ziel und Leitidee
 
-„rota“ ist eine Single-Page-Web-App, die aus einer editierbaren Liste ein animiertes Glücksrad erzeugt. Jeder Listeneintrag entspricht genau einem Segment des Rads. Die Liste ist eine Klappliste: Eingeklappt zeigt ein Eintrag die wichtigsten Angaben, ausgeklappt lässt er sich bearbeiten. Jede gültige Änderung aktualisiert das Rad sofort. Ein Klick auf „Drehen“ ermittelt zufällig – bei unterschiedlichen Gewichten gewichtet – einen Gewinner. Der Titel des Rads ist editierbar; Titel und Begriffsliste lassen sich als kompakter Link teilen und per URL wieder laden.
+„rota“ ist eine Single-Page-Web-App, die aus einer editierbaren Liste ein animiertes Glücksrad erzeugt. Jeder Listeneintrag entspricht genau einem Segment des Rads. Die Liste ist eine Klappliste: Eingeklappt zeigt ein Eintrag die wichtigsten Angaben, ausgeklappt lässt er sich bearbeiten. Jede gültige Änderung aktualisiert das Rad sofort. Ein Klick auf „Drehen“ ermittelt zufällig – bei unterschiedlichen Gewichten gewichtet – einen Gewinner. Der Titel des Rads ist editierbar; Titel und Begriffsliste lassen sich als kompakter Link teilen und per URL wieder laden. Über den Konfigurationsknopf kann die Funktion „Gezogene Werte entnehmen“ ein- und ausgeschaltet werden: Ist sie aktiv, verschwindet der Gewinner nach jeder Drehung vom Rad, bis nur noch ein Wert übrig ist.
 
 Die App läuft vollständig im Browser. Es gibt keinen Server, keine Konten, keine Anmeldung und keine Netzwerkanfragen mit Nutzerdaten.
 
@@ -35,7 +35,9 @@ Diese Annahmen lösen bewusst mehrdeutige Formulierungen auf:
 6. „Werteliste einfügen“ importiert mehrere Bezeichnungen auf einmal aus einem mehrzeiligen Textfeld. Bestandteile werden durch Zeilenumbrüche, Kommas, Semikolons oder Tabs getrennt; leere Bestandteile werden ignoriert. Es gibt keine CSV-Anführungszeichen, Escape-Sequenzen oder Spaltenzuordnung.
 7. „Einträge löschen“ ist ein zweistufiger Löschmodus: Der erste Klick markiert alle vorhandenen Einträge als Löschkandidaten (Standard), ein Klick auf einen Eintrag wechselt dessen Kandidatenstatus, und der zweite Klick auf „Einträge löschen“ löscht die verbliebenen Kandidaten. Der Modus und die Kandidatenmenge sind transient.
 8. Der **Titel** ist ein editierbarer Text mit Standardwert „Glücksrad“, 1 bis 40 Unicode-Codepunkte, kanonisiert wie eine Bezeichnung (ohne Eindeutigkeitsprüfung). Er wird im Zustand persistiert und im Dokumenttitel sowie in der Radbeschreibung verwendet.
-9. Der **Teilen-Link** kodiert ausschließlich Titel und Einträge (Bezeichnung, Gewicht, Farbe, Reihenfolge) im URL-Hash `#rad=…`. Er enthält keine IDs, keinen Verlauf, kein Ergebnis und keine Rotation. Beim Öffnen eines gültigen Teilen-Links werden Titel und Einträge mit frischen IDs und leerem Verlauf übernommen, sofort gespeichert und der Hash aus der Adresszeile entfernt; ein ungültiger Teilen-Link wird verworfen, der Hash entfernt und mit einem generischen Hinweis der reguläre lokale Stand geladen.
+9. Der **Teilen-Link** kodiert Titel, Einträge (Bezeichnung, Gewicht, Farbe, Reihenfolge) und die Einstellung „Gezogene Werte entnehmen“ im URL-Hash `#rad=…`. Er enthält keine IDs, keinen Verlauf, kein Ergebnis und keine Rotation. Beim Öffnen eines gültigen Teilen-Links werden Titel, Einträge und Einstellung mit frischen IDs und leerem Verlauf übernommen, sofort gespeichert und der Hash aus der Adresszeile entfernt; ein ungültiger Teilen-Link wird verworfen, der Hash entfernt und mit einem generischen Hinweis der reguläre lokale Stand geladen.
+10. Die Einstellung **„Gezogene Werte entnehmen“** ist ein persistierter Schalter (Standard: aus). Ist er aktiv, wird der Gewinner nach Abschluss einer Drehung aus der Eintragsliste entfernt; der letzte verbleibende Eintrag wird nie entfernt, sodass immer mindestens ein Wert übrig bleibt. Der abgeschlossene Gewinn bleibt als Ergebnis sichtbar und wird als Verlaufseintrag mit Momentaufnahme im sitzungsbezogenen Verlauf erfasst.
+11. Der **Verlauf** ist sitzungsbezogen und wird nicht im Zustand persistiert und nicht im Teilen-Link übertragen. Nach dem Neuladen oder dem Laden eines Teilen-Links startet die App daher mit leerem Verlauf (frisches Glücksrad); Titel, Einträge und Einstellung werden gespeichert bzw. geteilt.
 
 Änderungen an diesen Annahmen sind Produktentscheidungen und erfordern eine Aktualisierung dieser Spezifikation.
 
@@ -45,7 +47,8 @@ Diese Annahmen lösen bewusst mehrdeutige Formulierungen auf:
 
 - Klappliste mit 0 bis 24 Einträgen: hinzufügen, ein-/ausklappen, umbenennen, Gewicht ändern, Farbe wählen, nach oben/unten verschieben, löschen.
 - Editierbarer Titel mit Bleistift-Button neben der Überschrift.
-- Teilen per Link: Titel und Begriffsliste kompakt kodiert in die Zwischenablage kopieren; gültige Teilen-Links laden das konfigurierte Rad.
+- Konfigurationsknopf mit Panel und Schalter „Gezogene Werte entnehmen“: zieht den Gewinner nach jeder Drehung vom Rad ab, bis nur noch ein Wert übrig ist; Einstellung wird gespeichert und im Teilen-Link übergeben.
+- Teilen per Link: Titel, Begriffsliste und Einstellung kompakt kodiert in die Zwischenablage kopieren; gültige Teilen-Links laden das konfigurierte Rad.
 - Werteliste einfügen: mehrere Bezeichnungen auf einmal aus einem Textfeld übernehmen (atomar, bis zur Höchstzahl 24).
 - Mehrfachlöschung: „Einträge löschen“ markiert alle Einträge als Löschkandidaten mit rotem Punkt; Klicken auf einzelne Einträge ändert den Kandidatenstatus, erneutes Klicken löscht die verbliebenen Kandidaten.
 - Live-Vorschau: Das Rad zeigt alle Einträge in Listenreihenfolge, mit proportionalen Segmenten und automatisch vergebenen, unterscheidbaren Farben.
@@ -63,14 +66,14 @@ Diese Annahmen lösen bewusst mehrdeutige Formulierungen auf:
 - Allgemeiner URL-Zustand über den Teilen-Link hinaus, Import/Export, mehrere Listen oder Profile.
 - Freie Farbwahl außerhalb der Palette, Bilder, Sounds, Konfetti.
 - Drag-and-drop zum Sortieren oder Drehen per Wischgeste (Sortierung nur über Buttons).
-- Ausschlussmodus („Gewinner entfernen“), Turniermodus, Bestenlisten.
+- Turniermodus, Bestenlisten.
 - Internationalisierung, Dark Mode, PWA/Offline-Installation, Analysen/Tracking.
 - Bearbeiten während einer laufenden Drehung.
 - Papierkorb, Rückgängig-Funktion oder Wiederherstellen gelöschter Einträge.
 
 ### 3.3 Spätere Erweiterungen (KANN)
 
-Import/Export als JSON, eigene Farben, Mehrfachlisten, zusätzliche Teilen-Formate (z. B. QR-Code), Sound, Ausschlussmodus. Diese Punkte dürfen nur nach ausdrücklicher Beauftragung und Aktualisierung der Spezifikation umgesetzt werden.
+Import/Export als JSON, eigene Farben, Mehrfachlisten, zusätzliche Teilen-Formate (z. B. QR-Code), Sound. Diese Punkte dürfen nur nach ausdrücklicher Beauftragung und Aktualisierung der Spezifikation umgesetzt werden.
 
 ## 4. Begriffe
 
@@ -89,7 +92,8 @@ Import/Export als JSON, eigene Farben, Mehrfachlisten, zusätzliche Teilen-Forma
 | Löschkandidat | Eintrag, der im Löschmodus durch einen roten Punkt markiert ist und beim erneuten Klick auf „Einträge löschen“ gelöscht wird. |
 | Titel | Editierbarer Name des Rads, Standard „Glücksrad“, 1–40 Codepunkte, kanonisiert; Teil des gespeicherten Zustands. |
 | Teilen-Link | URL mit Hash `#rad=<token>`, die Titel und Einträge kompakt kodiert enthält; enthält keine IDs, keinen Verlauf und keinen transienten Zustand. |
-| Share-Payload | Dekodierte JSON-Struktur des Teilen-Links mit Version, Titel und Eintrags-Tripeln (Bezeichnung, Gewicht, Palettenindex). |
+| Share-Payload | Dekodierte JSON-Struktur des Teilen-Links mit Version, Titel, Einstellung „Gezogene Werte entnehmen“ und Eintrags-Tripeln (Bezeichnung, Gewicht, Palettenindex). |
+| Gezogene Werte entnehmen | Persistierte Einstellung; wenn aktiv, wird der Gewinner nach jeder Drehung vom Rad und aus der Liste entfernt, bis nur noch ein Eintrag übrig ist. |
 
 ## 5. Nutzererlebnis
 
@@ -97,7 +101,7 @@ Import/Export als JSON, eigene Farben, Mehrfachlisten, zusätzliche Teilen-Forma
 
 Die Seite besteht aus vier Bereichen in dieser DOM-Reihenfolge:
 
-1. **Kopfzeile:** Eyebrow „rota“, Titel (Standard „Glücksrad“) mit Bleistift-Button direkt daneben zum Bearbeiten des Titels, Share-Button „Teilen“ mit Statusmeldung und optionalem manuellem Kopierfeld bei Clipboard-Fehlern. Der Titel-Editor erscheint eingeklappt als Bereich unter der Überschrift.
+1. **Kopfzeile:** Eyebrow „rota“, Titel (Standard „Glücksrad“) mit Bleistift-Button direkt daneben zum Bearbeiten des Titels, Konfigurationsknopf „Konfiguration“ mit aufklappbarem Panel und Schalter „Gezogene Werte entnehmen“, Share-Button „Teilen“ mit Statusmeldung und optionalem manuellem Kopierfeld bei Clipboard-Fehlern. Der Titel-Editor und das Konfigurationspanel erscheinen eingeklappt als Bereiche unter der Überschrift.
 2. **Radbereich:** Rad, Zeiger, Button „Drehen“, Hinweis bei zu wenigen Einträgen, Ergebnisbereich, Statusmeldung für Screenreader.
 3. **Listenbereich:** Überschrift „Einträge“ mit Anzahl, Aktionen „Eintrag hinzufügen“ und „Einträge löschen“, Bereich „Werteliste einfügen“ mit Textfeld und Button „Liste übernehmen“, Klappliste, Leerzustände. Im Löschmodus erscheint ein Hinweis zur Auswahl der Löschkandidaten.
 4. **Verlaufsbereich:** Überschrift „Verlauf“, Button „Verlauf leeren“, Liste der letzten Gewinner, Leerzustand.
@@ -165,7 +169,7 @@ Das Datenmodell enthält ausschließlich gültige Werte. Ungültige Eingaben exi
 
 **Allgemein:**
 
-- Bei jeder gültigen Änderung an Einträgen wird das aktuelle Ergebnis (Gewinner-Hervorhebung und Ergebnisbanner) gelöscht, der Verlauf bleibt unverändert. Eine Änderung des Titels löscht Ergebnis und Verlauf nicht. Eine laufende Drehung sperrt alle Listenänderungen (siehe 5.6); Titelbearbeitung und Teilen bleiben während der Drehung möglich.
+- Bei jeder gültigen Änderung an Einträgen wird das aktuelle Ergebnis (Gewinner-Hervorhebung und Ergebnisbanner) gelöscht, der Verlauf bleibt unverändert. Eine Änderung des Titels oder der Einstellung „Gezogene Werte entnehmen“ löscht Ergebnis und Verlauf nicht. Eine laufende Drehung sperrt alle Listenänderungen und die Einstellung „Gezogene Werte entnehmen“ (siehe 5.6 und 5.12); Titelbearbeitung und Teilen bleiben während der Drehung möglich.
 - Das Eingabefeld, in dem getippt wird, darf durch eine Modellaktualisierung nicht ersetzt oder neu fokussiert werden.
 
 ### 5.4 Hinzufügen, Löschen, Umsortieren
@@ -239,12 +243,12 @@ Eine Drehung läuft so ab:
 2. Die App erstellt eine Momentaufnahme der Einträge, wählt den Gewinner gewichtet aus (Abschnitt 8.2) und berechnet den Drehplan (Abschnitt 8.3).
 3. Die aktive Drehung beginnt: Das bisherige Ergebnis und die Hervorhebung verschwinden, der Live-Bereich wird geleert. Der Fokus wird explizit auf „Drehen“ gesetzt, falls er nicht schon dort liegt. Der Button „Drehen“ erhält `aria-disabled="true"` (nicht das native `disabled`-Attribut, damit der Fokus erhalten bleibt) und das Rad `aria-busy="true"`. Alle Bedienelemente der Liste (Hinzufügen, „Einträge löschen“, Werteliste-Feld, „Liste übernehmen“, Klapp- bzw. Kandidaten-Zeilen, Eingabefelder, Farb-Radios, Verschieben, Löschen) werden nativ deaktiviert und die Befehle zusätzlich im Handler abgewiesen. Der Fokus bleibt auf „Drehen“.
 4. Die Animation läuft gemäß Abschnitt 8.4. Währenddessen werden keine Gewinneransagen gemacht und der Live-Bereich nicht verändert.
-5. Nach Abschluss: Die Rotation wird auf `R1 mod 360` normalisiert und das Rad neu gezeichnet. Das Gewinnersegment wird hervorgehoben. Der Ergebnisbereich zeigt „Gewonnen: {Bezeichnung}“ mit dem Farbpunkt des Gewinners. Die Ansage erfolgt genau einmal über den Live-Bereich, der dafür in einem folgenden Frame bzw. Task befüllt wird. Der Verlauf erhält einen neuen Eintrag. Die Sperre wird aufgehoben; der Fokus bleibt auf „Drehen“.
+5. Nach Abschluss: Die Rotation wird auf `R1 mod 360` normalisiert und das Rad neu gezeichnet. Das Gewinnersegment wird hervorgehoben. Der Ergebnisbereich zeigt „Gewonnen: {Bezeichnung}“ mit dem Farbpunkt des Gewinners. Die Ansage erfolgt genau einmal über den Live-Bereich, der dafür in einem folgenden Frame bzw. Task befüllt wird. Der Verlauf erhält einen neuen Eintrag aus der Momentaufnahme des Gewinners. Ist „Gezogene Werte entnehmen“ aktiv, wird der Gewinner anschließend aus `entries` entfernt (siehe 5.12); der letzte verbleibende Eintrag bleibt erhalten. Die Sperre wird aufgehoben; der Fokus bleibt auf „Drehen“.
 6. Bei `prefers-reduced-motion: reduce` werden die Animationsschritte übersprungen; Schritt 5 tritt unmittelbar ein. Die Entscheidung wird bei jedem Start einer Drehung neu getroffen.
 
 Ergebnis:
 
-- Das Ergebnis bleibt sichtbar, bis eine Listenänderung erfolgt, eine neue Drehung startet oder die Seite neu geladen wird. Ein Neuladen stellt kein Ergebnis wieder her.
+- Das Ergebnis bleibt sichtbar, bis eine Listenänderung erfolgt, eine neue Drehung startet oder die Seite neu geladen wird. Ein Neuladen stellt kein Ergebnis wieder her. Wurde der Gewinner durch „Gezogene Werte entnehmen“ entfernt, bleibt das Ergebnisbanner mit Bezeichnung und Farbe sichtbar; eine Hervorhebung im Rad entfällt, weil der Gewinner nicht mehr auf dem Rad liegt.
 - Ein erneuter Gewinn desselben Eintrags muss erneut angesagt werden, weil der Live-Bereich zu Beginn jeder Drehung geleert und erst nach Abschluss wieder befüllt wird.
 
 Verlauf:
@@ -254,13 +258,15 @@ Verlauf:
 - Umbenennen, Umfärben oder Löschen eines Eintrags verändert bestehende Verlaufseinträge nicht.
 - „Verlauf leeren“ entfernt alle Verlaufseinträge sofort ohne Bestätigung. Bei leerem Verlauf und während einer aktiven Drehung ist der Button über `aria-disabled="true"` deaktiviert (nicht nativ `disabled`, damit der Fokus auf dem Button bleiben kann); der Klick-Handler prüft den Zustand zusätzlich.
 - Anzeige je Eintrag: Farbpunkt, Bezeichnung, lokalisierter Zeitstempel (`Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' })`). Leerzustand: „Noch keine Ziehungen.“
+- Der Verlauf wird nicht gespeichert und nicht im Teilen-Link übertragen. Beim Neuladen der Seite sowie beim Laden eines Teilen-Links startet er leer; die Verlaufseinträge der laufenden Sitzung bleiben bis dahin erhalten.
 
 ### 5.7 Persistenz und Fehlerfälle
 
 Details zum Schema und zur Wiederherstellung stehen in Abschnitt 8.5. Nutzererlebnis:
 
-- Bei fehlendem Speicherstand startet die App mit dem Titel „Glücksrad“, vier Demo-Einträgen (Pizza, Sushi, Burger, Salat) und leerem Verlauf.
-- Ein gültiger Speicherstand der Version 1 (Schlüssel `rota.state.v1`) wird beim Laden mit Titel „Glücksrad“ auf Version 2 migriert und gespeichert; der alte Schlüssel bleibt unangetastet. Details in Abschnitt 8.5.
+- Bei fehlendem Speicherstand startet die App mit dem Titel „Glücksrad“, vier Demo-Einträgen (Pizza, Sushi, Burger, Salat), leerem Verlauf und deaktiviertem „Gezogene Werte entnehmen“.
+- Der Verlauf wird nicht im Speicherstand geführt: Nach jedem Neuladen startet die App mit leerem Verlauf; gespeichert und wiederhergestellt werden nur Titel, Einträge und die Einstellung „Gezogene Werte entnehmen“. Ein alter v2-/v1-Verlauf wird bei der Migration verworfen.
+- Ein gültiger Speicherstand der Version 2 (Schlüssel `rota.state.v2`) wird beim Laden auf Version 3 mit deaktiviertem „Gezogene Werte entnehmen“ migriert und gespeichert; der alte Schlüssel bleibt unangetastet. Ein gültiger v1-Stand (`rota.state.v1`) wird mit Titel „Glücksrad“ und deaktiviertem „Gezogene Werte entnehmen“ auf Version 3 migriert; auch der v1-Schlüssel bleibt unangetastet. Details in Abschnitt 8.5.
 - Eine gültige gespeicherte leere Liste bleibt leer und wird nicht durch Demo-Daten ersetzt.
 - Löschmodus und Kandidatenmenge werden nicht gespeichert; nach dem Neuladen ist die Liste im Normalzustand.
 - Ist `localStorage` nicht verfügbar oder schlägt das Speichern fehl, bleibt die App voll funktionsfähig (nur für diese Sitzung). Ein nicht blockierender, schließbarer Banner erklärt: „Speichern in diesem Browser nicht verfügbar – Änderungen gehen beim Neuladen verloren.“ Der Banner erscheint höchstens einmal pro Sitzung.
@@ -271,9 +277,9 @@ Details zum Schema und zur Wiederherstellung stehen in Abschnitt 8.5. Nutzererle
 
 Ziel ist WCAG 2.2 AA für die umgesetzten Funktionen.
 
-- **Semantik:** `header`, `main`, Abschnitte mit `aria-labelledby`; Liste als `<ul>`/`<li>`; echte Buttons (im Löschmodus mit `aria-pressed`); Rad als `role="img"` mit Beschreibung; Rad-Zeiger dekorativ.
+- **Semantik:** `header`, `main`, Abschnitte mit `aria-labelledby`; Liste als `<ul>`/`<li>`; echte Buttons (im Löschmodus mit `aria-pressed`); Rad als `role="img"` mit Beschreibung; Rad-Zeiger dekorativ; Konfigurationsknopf als Disclosure mit `aria-expanded`/`aria-controls`, Einstellung als natives Checkbox-Steuerelement mit verknüpftem Hilfetext.
 - **Tastatur:** Alle Funktionen sind per Tastatur erreichbar (Tab, Enter/Leertaste, native Radio-Pfeiltasten, Zahleneingabe). Keine globalen Tastenkürzel, die Eingaben abfangen. Keine Fokusfallen. Fokusreihenfolge folgt der DOM-Reihenfolge.
-- **Fokus:** Immer sichtbarer Fokusring (`:focus-visible`) mit mindestens 3:1 Kontrast; Fokus wird nie durch ein `disabled`-Attribut des gerade fokussierten Elements verworfen. Fokusregeln nach Hinzufügen, Löschen und Verschieben siehe 5.4; nach der Übernahme einer Werteliste liegt der Fokus auf dem Toggle des ersten neu hinzugefügten Eintrags. Im Löschmodus bleibt der Fokus beim Umschalten eines Kandidaten auf der Zeile; nach der Mehrfachlöschung gilt die Fokusregel aus 5.4.
+- **Fokus:** Immer sichtbarer Fokusring (`:focus-visible`) mit mindestens 3:1 Kontrast; Fokus wird nie durch ein `disabled`-Attribut des gerade fokussierten Elements verworfen. Fokusregeln nach Hinzufügen, Löschen und Verschieben siehe 5.4; nach der Übernahme einer Werteliste liegt der Fokus auf dem Toggle des ersten neu hinzugefügten Eintrags. Im Löschmodus bleibt der Fokus beim Umschalten eines Kandidaten auf der Zeile; nach der Mehrfachlöschung gilt die Fokusregel aus 5.4. Das Konfigurationspanel schließt per Escape und setzt den Fokus auf den Konfigurationsknopf zurück; das Umschalten der Einstellung lässt den Fokus auf der Checkbox.
 - **Ansagen:** Genau ein persistenter Live-Bereich (`role="status"`, `aria-live="polite"`, `aria-atomic="true"`) für Gewinneransagen. Er wird zu Beginn einer Drehung geleert und erst nach Abschluss genau einmal befüllt; keine Live-Updates während der Animation. Ein separater Statusbereich für Rückmeldungen des Share-Buttons ist zulässig und wird nicht für Gewinneransagen verwendet. Feldfehlermeldungen (Bezeichnung, Gewicht, Werteliste, Titel) sind über `aria-describedby` verknüpft; `aria-invalid` wird gesetzt. Der Kandidatenstatus wird über `aria-pressed` und den zugänglichen Namen vermittelt, nicht nur über den roten Punkt.
 - **Farben:** Text und Hintergrund haben mindestens 4,5:1 Kontrast, Bedienelemente und Fokusindikatoren mindestens 3:1. Informationen hängen nie allein von der Farbe ab (Bezeichnung, Prozentwert, Radio-Zustand, Hervorhebung per Kontur; im Löschmodus zusätzlich `aria-pressed`, zugänglicher Name und sichtbare Anwesenheit des Punktes).
 - **Bewegung:** `prefers-reduced-motion: reduce` überspringt die Radanimation vollständig. Klapp- und andere UI-Übergänge sind dann ebenfalls deaktiviert oder auf minimale Dauer reduziert. Es gibt keine automatisch startenden Bewegungen.
@@ -312,14 +318,23 @@ Ziel ist WCAG 2.2 AA für die umgesetzten Funktionen.
 
 ### 5.11 Teilen per Link
 
-- In der Kopfzeile steht ein Button „Teilen“. Er erzeugt aus dem aktuellen Titel und der aktuellen Begriffsliste (Reihenfolge, Bezeichnung, Gewicht, Farbe) einen kompakten Teilen-Link und kopiert ihn in die Zwischenablage. Verlauf, Ergebnis, Rotation, Klappzustand, Löschmodus und IDs sind nicht Bestandteil des Links.
-- Kodierung: kanonische Payload `{ v: 1, t: Titel, e: [[Bezeichnung, Gewicht, Palettenindex], …] }` als UTF-8-JSON, per `CompressionStream('deflate-raw')` komprimiert und als Base64URL (ohne Padding) mit Präfix `z` im URL-Hash `#rad=…` abgelegt. Steht `CompressionStream` nicht zur Verfügung, wird dasselbe JSON unkomprimiert als Base64URL mit Präfix `j` verwendet. Der Link verwendet die aktuelle Origin und den aktuellen Pfad (ohne bestehenden Hash) und enthält keine unnötigen Parameter.
-- Die Erzeugung validiert den Zustand vor dem Kodieren, begrenzt die Token-Länge (höchstens 8192 Zeichen) und die dekomprimierte JSON-Größe (höchstens 32768 Bytes). Ist die Erzeugung nicht möglich, wird kein Link kopiert und der Fehlerstatus angezeigt.
+- In der Kopfzeile steht ein Button „Teilen“. Er erzeugt aus dem aktuellen Titel, der aktuellen Begriffsliste (Reihenfolge, Bezeichnung, Gewicht, Farbe) und der Einstellung „Gezogene Werte entnehmen“ einen kompakten Teilen-Link und kopiert ihn in die Zwischenablage. Verlauf, Ergebnis, Rotation, Klappzustand, Löschmodus, offene Panels und IDs sind nicht Bestandteil des Links.
+- Kodierung: kanonische Payload `{ v: 2, t: Titel, e: [[Bezeichnung, Gewicht, Palettenindex], …], d: removeDrawn }` als UTF-8-JSON, per `CompressionStream('deflate-raw')` komprimiert und als Base64URL (ohne Padding) mit Präfix `z` im URL-Hash `#rad=…` abgelegt. Steht `CompressionStream` nicht zur Verfügung, wird dasselbe JSON unkomprimiert als Base64URL mit Präfix `j` verwendet. Der Link verwendet die aktuelle Origin und den aktuellen Pfad (ohne bestehenden Hash) und enthält keine unnötigen Parameter.
+- Die Erzeugung validiert den Zustand vor dem Kodieren (einschließlich booleschem `removeDrawn`), begrenzt die Token-Länge (höchstens 8192 Zeichen) und die dekomprimierte JSON-Größe (höchstens 32768 Bytes). Ist die Erzeugung nicht möglich, wird kein Link kopiert und der Fehlerstatus angezeigt.
 - Rückmeldung: Ein sichtbarer Statusbereich (`role="status"`, `aria-live="polite"`, `aria-atomic="true"`) meldet „Link in die Zwischenablage kopiert.“ bzw. bei Fehlern „Link konnte nicht kopiert werden. Kopiere ihn bitte aus dem Feld.“. Schlägt das Kopieren fehl (Clipboard-API nicht verfügbar oder abgelehnt), wird der erzeugte Link zusätzlich in einem schreibgeschützten Eingabefeld „Link zum Teilen“ angezeigt, fokussiert und markiert, damit er manuell kopiert werden kann. Der Button bleibt während des asynchronen Vorgangs fokussierbar und ignoriert Doppelauslösungen; der Fokus wechselt nicht ungefragt.
 - Beim Laden der Seite wird ein Hash `#rad=<token>` vor dem lokalen Speicherstand ausgewertet:
-  - Ist der Token gültig (siehe 8.8), werden Titel und Einträge mit frischen IDs und leerem Verlauf als Zustand übernommen, sofort gespeichert und der Hash per `history.replaceState` aus der Adresszeile entfernt (Pfad und Query bleiben erhalten). Klappzustand, Rotation, Ergebnis und Löschmodus sind zurückgesetzt; alle Einträge sind eingeklappt.
-  - Ist der Token ungültig (falsches Format, Dekompressionsfehler, Größenüberschreitung, ungültige Payload, falsche Version, ungültige Bezeichnung/Doppelung/Gewicht/Farbe oder ID-Erzeugungsfehler), wird der Hash ebenfalls entfernt, ein schließbarer Banner mit generischem Hinweis „Der geteilte Link konnte nicht gelesen werden. Es wurde der gespeicherte Stand geladen.“ gezeigt und anschließend der reguläre lokale Stand (bzw. Demo-Daten) geladen. Der Banner enthält keinen Rohinhalt. Andere Hashes (z. B. `#main` des Skip-Links) werden ignoriert.
+  - Ist der Token gültig (siehe 8.8; Version 1 ohne `d` wird als `removeDrawn: false` gelesen), werden Titel, Einträge mit frischen IDs und die Einstellung „Gezogene Werte entnehmen“ als Zustand mit leerem Verlauf (frisches Glücksrad) übernommen, sofort gespeichert und der Hash per `history.replaceState` aus der Adresszeile entfernt (Pfad und Query bleiben erhalten). Klappzustand, Rotation, Ergebnis und Löschmodus sind zurückgesetzt; alle Einträge sind eingeklappt.
+  - Ist der Token ungültig (falsches Format, Dekompressionsfehler, Größenüberschreitung, ungültige Payload, falsche Version, ungültige Bezeichnung/Doppelung/Gewicht/Farbe/Einstellung oder ID-Erzeugungsfehler), wird der Hash ebenfalls entfernt, ein schließbarer Banner mit generischem Hinweis „Der geteilte Link konnte nicht gelesen werden. Es wurde der gespeicherte Stand geladen.“ gezeigt und anschließend der reguläre lokale Stand (bzw. Demo-Daten) geladen. Der Banner enthält keinen Rohinhalt. Andere Hashes (z. B. `#main` des Skip-Links) werden ignoriert.
   - Ein gültiger Teilen-Link mit leerer Eintragsliste bleibt eine leere Liste und wird nicht durch Demo-Daten ersetzt.
+
+### 5.12 Konfiguration „Gezogene Werte entnehmen“
+
+- In der Kopfzeile steht ein Konfigurationsknopf „Konfiguration“ mit Zahnrad-Symbol, `aria-expanded` und `aria-controls`. Er klappt ein Panel unter der Kopfzeile ein und aus; das Panel bleibt standardmäßig geschlossen. Ein Klick schaltet das Panel um, ohne den Fokus vom Button zu nehmen. Escape innerhalb des Panels schließt es und setzt den Fokus auf den Konfigurationsknopf.
+- Das Panel enthält die Überschrift „Konfiguration“, eine native Checkbox „Gezogene Werte entnehmen“ und den über `aria-describedby` verknüpften Hilfetext „Gezogene Werte verschwinden nach jeder Drehung vom Rad, bis nur noch ein Wert übrig ist.“
+- Umschalten der Checkbox übernimmt den booleschen Wert sofort in den Zustand, speichert ihn und aktualisiert die Checkbox. Ergebnis und Verlauf bleiben unverändert, Rad und Liste werden nicht neu aufgebaut. Die Einstellung ist nicht transient und wird weder beim Neuladen noch durch einen Teilen-Link zurückgesetzt; sie ist Bestandteil des gespeicherten Zustands und des Teilen-Links.
+- Während einer aktiven Drehung ist die Checkbox nativ deaktiviert und der Änderungs-Handler weist Änderungen zusätzlich ab. Das Panel selbst darf während der Drehung geöffnet und geschlossen werden.
+- Ist die Einstellung aktiv, wird nach Abschluss einer Drehung zuerst der Verlaufseintrag aus der Momentaufnahme des Gewinners erstellt und danach der Gewinner aus der Eintragsliste entfernt. Der letzte verbleibende Eintrag wird nie entfernt (die Entfernung erfolgt nur, solange mehr als ein Eintrag existiert). Die übrigen Einträge behalten Reihenfolge, IDs, Bezeichnungen, Gewichte und Farben; `expandedIds` und `deleteCandidates` werden um die entfernte ID bereinigt. Das Ergebnisbanner bleibt sichtbar, der Verlauf bleibt für die laufende Sitzung erhalten, die Rotation wird bei weniger als 2 verbleibenden Einträgen auf 0° gesetzt. Einträge und Einstellung werden sofort gespeichert (der Verlauf nicht); der Fokus bleibt auf „Drehen“.
+- Ein Ausschalten der Einstellung stellt bereits entfernte Einträge nicht wieder her. Ein erneutes Aktivieren wirkt erst wieder bei folgenden Drehungen.
 
 ## 6. Funktionale und nicht-funktionale Anforderungen
 
@@ -339,6 +354,8 @@ Legende: **MUSS** = verpflichtend für das MVP; **SOLL** = verpflichtend, sofern
 | FR-L-08 | MUSS | Die Zustände mit 0, 1 und 24 Einträgen entsprechen der Tabelle in 5.4. |
 | FR-L-09 | MUSS | Eine Werteliste kann in ein mehrzeiliges Textfeld eingefügt und atomar als Einträge übernommen werden; Trennzeichen, Validierung, Farbreihenfolge, Fokus und Sperren entsprechen Abschnitt 5.4. |
 | FR-L-10 | MUSS | „Einträge löschen“ aktiviert einen Löschmodus, in dem alle vorhandenen Einträge standardmäßig Löschkandidaten mit rotem Punkt sind; Klicken auf einzelne Einträge ändert den Kandidatenstatus, erneutes Klicken auf „Einträge löschen“ löscht die verbliebenen Kandidaten gemäß Abschnitt 5.4. |
+| FR-L-11 | MUSS | Der Konfigurationsknopf öffnet ein Panel mit der Checkbox „Gezogene Werte entnehmen“; die Einstellung wird im Zustand persistiert, im Teilen-Link übergeben und ist während einer aktiven Drehung gesperrt. |
+| FR-L-12 | MUSS | Ist „Gezogene Werte entnehmen“ aktiv, wird der Gewinner nach jeder Drehung nach dem Verlaufseintrag aus der Eintragsliste entfernt, bis nur noch ein Wert übrig ist; der letzte Eintrag wird nie entfernt, das Ergebnisbanner bleibt sichtbar. |
 
 ### 6.2 Rad, Zufall und Ergebnis
 
@@ -356,18 +373,18 @@ Legende: **MUSS** = verpflichtend für das MVP; **SOLL** = verpflichtend, sofern
 
 | ID | Priorität | Anforderung |
 | --- | --- | --- |
-| FR-H-01 | MUSS | Jede abgeschlossene Drehung fügt oben einen Verlaufseintrag mit Momentaufnahme von Bezeichnung und Farbe sowie UTC-Zeitstempel ein; maximal 20 Einträge. |
-| FR-H-02 | MUSS | Listenänderungen verändern den Verlauf nicht; „Verlauf leeren“ entfernt ihn vollständig. |
+| FR-H-01 | MUSS | Jede abgeschlossene Drehung fügt oben einen Verlaufseintrag mit Momentaufnahme von Bezeichnung und Farbe sowie UTC-Zeitstempel ein; maximal 20 Einträge. Der Verlauf ist sitzungsbezogen und wird weder in `localStorage` noch im Teilen-Link gespeichert. |
+| FR-H-02 | MUSS | Listenänderungen verändern den Verlauf nicht; „Verlauf leeren“ entfernt ihn vollständig. Nach Neuladen oder Laden eines Teilen-Links ist der Verlauf leer. |
 
 ### 6.4 Persistenz
 
 | ID | Priorität | Anforderung |
 | --- | --- | --- |
-| FR-P-01 | MUSS | Der Zustand wird nach jeder Zustandsänderung unter `rota.state.v2` als JSON gespeichert und beim Laden wiederhergestellt. |
+| FR-P-01 | MUSS | Der Zustand wird nach jeder Zustandsänderung unter `rota.state.v3` als JSON gespeichert und beim Laden wiederhergestellt; der Verlauf ist nicht Teil des gespeicherten Zustands. |
 | FR-P-02 | MUSS | Gespeicherte Daten werden vor der Übernahme vollständig validiert; bei ungültigen Daten wird nach Möglichkeit ein Backup angelegt und mit Demo-Daten gestartet. |
 | FR-P-03 | MUSS | Fehlende oder fehlschlagende Speicherzugriffe führen zu einem In-Memory-Betrieb mit einmaligem, schließbarem Hinweis; die App bleibt bedienbar. |
 | FR-P-04 | MUSS | Eine gültige leere Liste (`entries: []`) wird wiederhergestellt und nicht durch Demo-Daten ersetzt. |
-| FR-P-05 | MUSS | Der Zustand wird ab Version 2 unter `rota.state.v2` als `{ version: 2, title, entries, history }` gespeichert; ein gültiger v1-Stand unter `rota.state.v1` wird mit Titel „Glücksrad“ migriert. |
+| FR-P-05 | MUSS | Der Zustand wird ab Version 3 unter `rota.state.v3` als `{ version: 3, title, entries, removeDrawn }` (ohne `history`) gespeichert; gültige v2- und v1-Stände werden mit `removeDrawn: false` (und bei v1 mit Titel „Glücksrad“) migriert, ihr Verlauf wird verworfen, ohne die alten Schlüssel zu verändern. |
 
 ### 6.5 Titel und Teilen
 
@@ -375,8 +392,8 @@ Legende: **MUSS** = verpflichtend für das MVP; **SOLL** = verpflichtend, sofern
 | --- | --- | --- |
 | FR-T-01 | MUSS | Der Titel ist editierbar (1–40 Codepunkte, kanonisiert) und wird in `localStorage`, Überschrift, Dokumenttitel und Radbeschreibung geführt; der Bleistift-Button steht direkt neben der Überschrift. |
 | FR-T-02 | MUSS | Der Titel-Editor folgt dem in 5.10 beschriebenen Live-Validierungs-, Fokus- und Schließen-Verhalten; Ergebnis und Verlauf bleiben bei Titeländerungen unverändert. |
-| FR-T-03 | MUSS | Der Share-Button erzeugt einen kompakten Link aus Titel und Einträgen (ohne Verlauf/IDs/transienten Zustand) und kopiert ihn in die Zwischenablage; bei Clipboard-Fehlern erscheint ein manuelles Kopierfeld mit Statusmeldung. |
-| FR-T-04 | MUSS | Ein gültiger Teilen-Link wird beim Laden vor dem lokalen Stand übernommen (frische IDs, leerer Verlauf, sofort gespeichert, Hash entfernt); ein ungültiger Link wird verworfen, der Hash entfernt und ein generischer Hinweis gezeigt. |
+| FR-T-03 | MUSS | Der Share-Button erzeugt einen kompakten Link aus Titel, Einträgen und Einstellung „Gezogene Werte entnehmen“ (ohne Verlauf/IDs/transienten Zustand) und kopiert ihn in die Zwischenablage; bei Clipboard-Fehlern erscheint ein manuelles Kopierfeld mit Statusmeldung. |
+| FR-T-04 | MUSS | Ein gültiger Teilen-Link wird beim Laden vor dem lokalen Stand übernommen (frische IDs, leerer Verlauf, übernommene Einstellung, sofort gespeichert, Hash entfernt); ein ungültiger Link wird verworfen, der Hash entfernt und ein generischer Hinweis gezeigt. |
 
 ### 6.6 Nicht-funktionale Anforderungen
 
@@ -395,36 +412,29 @@ Legende: **MUSS** = verpflichtend für das MVP; **SOLL** = verpflichtend, sofern
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "title": "Glücksrad",
   "entries": [
     { "id": "0b6f1a5e-3a0e-4d66-9a8d-6f6f2c1c9a10", "label": "Pizza", "weight": 1, "color": "coral" },
     { "id": "d2f4c0a8-6f6e-4d1e-8f3a-2a7b9c0d1e2f", "label": "Sushi", "weight": 1, "color": "amber" }
   ],
-  "history": [
-    {
-      "id": "5c2b8f7e-1a2b-4c3d-9e8f-0a1b2c3d4e5f",
-      "entryId": "0b6f1a5e-3a0e-4d66-9a8d-6f6f2c1c9a10",
-      "label": "Pizza",
-      "color": "coral",
-      "at": "2026-12-29T14:32:05.123Z"
-    }
-  ]
+  "removeDrawn": true
 }
 ```
 
-Nicht persistiert (transient): Rotation in Grad, Menge der ausgeklappten Einträge, aktive Drehung, aktuelles Ergebnis, Löschmodus und Kandidatenmenge, Titel-Editorzustand und -entwurf, Share-Status und manuelles Kopierfeld, Speicherbanner, Entwurf und Fehlermeldung der Werteliste, ungültige Feld-Entwürfe. Abgeleitet und nie gespeichert: Gesamtgewicht, Anteile, Segmente, Drehplan.
+Nicht persistiert (transient): Verlauf (sitzungsbezogen, maximal 20 Momentaufnahmen), Rotation in Grad, Menge der ausgeklappten Einträge, aktive Drehung, aktuelles Ergebnis, Löschmodus und Kandidatenmenge, Titel-Editorzustand und -entwurf, Konfigurationspanel-Zustand, Share-Status und manuelles Kopierfeld, Speicherbanner, Entwurf und Fehlermeldung der Werteliste, ungültige Feld-Entwürfe. Abgeleitet und nie gespeichert: Gesamtgewicht, Anteile, Segmente, Drehplan.
 
 Invarianten:
 
-- `version === 2`.
+- `version === 3`.
+- `removeDrawn` ist ein boolescher Wert (Standard `false`).
 - `title` ist kanonisch (wie `entries[].label`) und 1–40 Unicode-Codepunkte lang; keine Eindeutigkeitsprüfung.
-- `entries.length` ∈ [0, 24]; `history.length` ∈ [0, 20].
-- `entries[].id` und `history[].id` sind `Strings`, die dem Muster `^[A-Za-z0-9_-]{1,128}$` entsprechen (DOM-sicher für ARIA-IDs); IDs sind innerhalb ihrer Liste eindeutig.
+- `entries.length` ∈ [0, 24].
+- `entries[].id` ist ein String, der dem Muster `^[A-Za-z0-9_-]{1,128}$` entspricht (DOM-sicher für ARIA-IDs); IDs sind innerhalb der Liste eindeutig.
 - `entries[].label` ist kanonisch, 1–40 Codepunkte lang; Bezeichnungen sind case-insensitiv eindeutig.
 - `entries[].weight` ist eine ganze Zahl ∈ [1, 100].
-- `entries[].color` und `history[].color` sind Paletten-IDs.
-- `history[].entryId` ist ein String nach demselben ID-Muster (muss auf keinen existierenden Eintrag verweisen); `history[].label` ist eine Momentaufnahme; `history[].at` ist ein gültiger ISO-8601-Zeitstempel; `history` ist absteigend nach `at` sortiert (gleiche Zeitstempel sind erlaubt).
+- `entries[].color` ist eine Paletten-ID.
+- `history` ist kein Bestandteil des gespeicherten Zustands und wird beim Laden immer als leer initialisiert; ein etwaiges altes `history`-Feld in gespeicherten Daten wird ignoriert und beim nächsten Speichern verworfen. Für den sitzungsbezogenen Laufzeitverlauf gelten weiterhin: `history.length` ∈ [0, 20], `history[].id` und `history[].entryId` nach demselben ID-Muster, `history[].label` als Momentaufnahme, `history[].color` als Paletten-ID, `history[].at` als gültiger ISO-8601-Zeitstempel und absteigende Sortierung nach `at`.
 - Die Reihenfolge von `entries` bestimmt die Reihenfolge in Liste und Rad; der Verlauf ist davon unabhängig und chronologisch.
 
 Demo-Startzustand (wenn kein gültiger Speichereintrag existiert):
@@ -435,6 +445,8 @@ Demo-Startzustand (wenn kein gültiger Speichereintrag existiert):
 | Sushi | 1 | `amber` |
 | Burger | 1 | `teal` |
 | Salat | 1 | `sky` |
+
+Zusätzlich gilt im Demo-Startzustand `title: DEFAULT_TITLE`, `history: []` (Laufzeit, nicht persistiert) und `removeDrawn: false`.
 
 ### 7.2 Konstanten
 
@@ -451,13 +463,16 @@ Alle Konstanten leben zentral in `src/constants.js` und werden nicht im Code dup
 | `WHEEL_LABEL_MIN_ARC_DEG` | 14 |
 | `WEIGHT_MIN` / `WEIGHT_MAX` / `WEIGHT_DEFAULT` | 1 / 100 / 1 |
 | `HISTORY_MAX` | 20 |
+| `REMOVE_DRAWN_DEFAULT` | `false` |
 | `SPIN_DURATION_MS` | 4500 |
 | `SPIN_FULL_TURNS` | 5 |
 | `SPIN_TARGET_MIN_FRACTION` / `MAX_FRACTION` | 0,10 / 0,90 |
-| `STORAGE_KEY` | `rota.state.v2` |
-| `STORAGE_VERSION` | 2 |
+| `STORAGE_KEY` | `rota.state.v3` |
+| `STORAGE_VERSION` | 3 |
+| `V2_STORAGE_KEY` / `V2_STORAGE_VERSION` | `rota.state.v2` / 2 |
 | `LEGACY_STORAGE_KEY` / `LEGACY_STORAGE_VERSION` | `rota.state.v1` / 1 |
-| `SHARE_VERSION` | 1 |
+| `SHARE_VERSION` | 2 |
+| `SHARE_LEGACY_VERSION` | 1 |
 | `SHARE_HASH_PREFIX` | `#rad=` |
 | `SHARE_TOKEN_PREFIX_DEFLATE` / `PLAIN` | `z` / `j` |
 | `SHARE_TOKEN_MAX_LENGTH` / `SHARE_JSON_MAX_BYTES` | 8192 / 32768 |
@@ -528,15 +543,16 @@ Sonderfall genau ein Eintrag: Es wird kein Drehplan erzeugt; das Rad zeigt einen
 
 ### 8.5 Speicherung und Wiederherstellung
 
-- Schlüssel: `rota.state.v2`; Wert: JSON nach Abschnitt 7.1. `localStorage` wird über eine injizierbare Storage-Abstraktion angesprochen, damit Fehler und Tests kontrollierbar sind.
+- Schlüssel: `rota.state.v3`; Wert: JSON nach Abschnitt 7.1 (ohne `history`). `localStorage` wird über eine injizierbare Storage-Abstraktion angesprochen, damit Fehler und Tests kontrollierbar sind.
 - **Laden:**
-  1. Schlüssel `rota.state.v2` vorhanden und gültig → übernehmen.
-  2. `rota.state.v2` fehlt, aber `rota.state.v1` vorhanden und gültig gemäß v1-Schema (ohne `title`) → mit `title: DEFAULT_TITLE` und `version: 2` migrieren, als `loaded` mit `migrated: true` zurückgeben; die App speichert sofort unter `rota.state.v2`. Der alte Schlüssel bleibt unangetastet.
-  3. Schlüssel fehlen → Demo-Zustand (7.1) mit Titel `DEFAULT_TITLE` erzeugen und sofort speichern.
-  4. JSON parsebar und vollständig gültig gemäß 7.1 → übernehmen.
-  5. Parsefehler, ungültiges Schema oder unbekannte Version (im v2-Schlüssel oder im v1-Schlüssel) → Rohwert nach Möglichkeit unter `rota.state.v2.backup.<timestamp>` sichern, Demo-Zustand starten, Hinweis anzeigen. Der neue Stand überschreibt den Hauptschlüssel erst bei der nächsten Speicherung; ein alter v1-Schlüssel wird nicht verändert.
-- **Validierung:** Alle Felder werden strikt geprüft (Typen, ID-Muster, Grenzen, Paletten-IDs, kanonischer Titel, Eindeutigkeit, Sortierung des Verlaufs). Unbekannte zusätzliche Felder werden ignoriert und beim nächsten Speichern verworfen. Ist ein Pflichtfeld oder ein Eintrag ungültig, gilt der gesamte Stand als ungültig (keine stillschweigende Übernahme).
-- **Speichern:** Nach jeder Zustandsänderung (Hinzufügen, Bearbeiten, Titel ändern, Löschen, Verschieben, Verlaufseintrag, Verlauf leeren, Übernahme eines Teilen-Links) wird der vollständige Zustand synchron gespeichert. Schlägt `setItem` fehl (Quota, Sicherheitsfehler), bleibt der Zustand im Speicher aktuell; die App schaltet auf In-Memory-Betrieb und zeigt den Hinweis gemäß 5.7.
+  1. Schlüssel `rota.state.v3` vorhanden und gültig (inklusive booleschem `removeDrawn`) → übernehmen, Laufzeitverlauf leer starten; ein etwaiges altes `history`-Feld wird ignoriert.
+  2. `rota.state.v3` fehlt, aber `rota.state.v2` vorhanden und gültig gemäß v2-Schema (inklusive gültiger v2-`history`; ohne `removeDrawn`) → mit `removeDrawn: REMOVE_DRAWN_DEFAULT`, `version: 3` und leerem Laufzeitverlauf migrieren (v2-Verlauf wird verworfen), als `loaded` mit `migrated: true` zurückgeben; die App speichert sofort unter `rota.state.v3`. Der v2-Schlüssel bleibt unangetastet.
+  3. `rota.state.v3` und `rota.state.v2` fehlen, aber `rota.state.v1` vorhanden und gültig gemäß v1-Schema (inklusive gültiger v1-`history`; ohne `title` und `removeDrawn`) → mit `title: DEFAULT_TITLE`, `removeDrawn: REMOVE_DRAWN_DEFAULT`, `version: 3` und leerem Laufzeitverlauf migrieren (v1-Verlauf wird verworfen), als `loaded` mit `migrated: true` zurückgeben; die App speichert sofort unter `rota.state.v3`. Der v1-Schlüssel bleibt unangetastet.
+  4. Schlüssel fehlen → Demo-Zustand (7.1) mit Titel `DEFAULT_TITLE`, leerem Laufzeitverlauf und `removeDrawn: false` erzeugen und sofort speichern.
+  5. JSON parsebar und vollständig gültig gemäß 7.1 → übernehmen.
+  6. Parsefehler, ungültiges Schema oder unbekannte Version (im v3-, v2- oder v1-Schlüssel) → Rohwert nach Möglichkeit unter `rota.state.v3.backup.<timestamp>` sichern, Demo-Zustand starten, Hinweis anzeigen. Der neue Stand überschreibt den Hauptschlüssel erst bei der nächsten Speicherung; alte v2-/v1-Schlüssel werden nicht verändert.
+- **Validierung:** Alle Felder des v3-Schemas werden strikt geprüft (Typen, ID-Muster, Grenzen, Paletten-IDs, kanonischer Titel, boolesches `removeDrawn`, Eindeutigkeit). Unbekannte zusätzliche Felder wie ein altes `history` werden ignoriert und beim nächsten Speichern verworfen. Ist ein Pflichtfeld oder ein Eintrag ungültig, gilt der gesamte Stand als ungültig (keine stillschweigende Übernahme). Die Legacy-Schemata v2 und v1 validieren ihre `history` weiterhin strikt, bevor sie migriert und verworfen wird.
+- **Speichern:** Nach jeder Zustandsänderung (Hinzufügen, Bearbeiten, Titel ändern, Einstellung umschalten, Löschen, Verschieben, Verlaufseintrag, Verlauf leeren, Übernahme eines Teilen-Links) wird der vollständige persistierte Zustand `{ version, title, entries, removeDrawn }` synchron gespeichert; `history` wird nie geschrieben. Schlägt `setItem` fehl (Quota, Sicherheitsfehler), bleibt der Zustand im Speicher aktuell; die App schaltet auf In-Memory-Betrieb und zeigt den Hinweis gemäß 5.7.
 - **Nicht verfügbar:** Wirft schon der Zugriff auf `localStorage` oder `getItem`, startet die App mit Demo-Daten im In-Memory-Betrieb und zeigt den Hinweis.
 - **IDs:** `crypto.randomUUID()`, sofern verfügbar; sonst 16 Zufallsbytes aus `crypto.getRandomValues` als Hex-String. Beide Formen erfüllen das ID-Muster aus Abschnitt 7.1. IDs werden für Einträge und Verlaufseinträge verwendet; ARIA-IDs werden daraus mit festen Suffixen abgeleitet.
 
@@ -559,10 +575,17 @@ Sonderfall genau ein Eintrag: Es wird kein Drehplan erzeugt; das Rad zeigt einen
 
 **Teilen-Link:**
 
-1. **Payload:** `{ v: SHARE_VERSION, t: state.title, e: state.entries.map(([label, weight, colorIndex])) }`; `colorIndex` ist der Index der Farbe in `COLOR_PALETTE` (0-basiert). Eintrags-IDs, Verlauf, Ergebnis und Rotation werden nicht aufgenommen. Der Zustand wird vor dem Kodieren validiert (Titel, 0–24 Einträge, kanonische eindeutige Bezeichnungen, Gewichte, Palettenfarben).
+1. **Payload:** `{ v: SHARE_VERSION, t: state.title, e: state.entries.map(([label, weight, colorIndex])), d: state.removeDrawn }`; `colorIndex` ist der Index der Farbe in `COLOR_PALETTE` (0-basiert). Eintrags-IDs, Verlauf, Ergebnis und Rotation werden nicht aufgenommen. Der Zustand wird vor dem Kodieren validiert (Titel, boolesches `removeDrawn`, 0–24 Einträge, kanonische eindeutige Bezeichnungen, Gewichte, Palettenfarben).
 2. **Kodierung:** Payload als UTF-8-JSON serialisieren. Wenn `CompressionStream` verfügbar ist, mit `CompressionStream('deflate-raw')` komprimieren; sonst unkomprimiert lassen. Bytes als Base64URL ohne Padding kodieren (`+`→`-`, `/`→`_`, `=` entfernen). Token = `SHARE_TOKEN_PREFIX_DEFLATE` + Base64URL bzw. `SHARE_TOKEN_PREFIX_PLAIN` + Base64URL. Link = aktuelle Origin + Pfad + `SHARE_HASH_PREFIX` + Token; Token-Länge ≤ `SHARE_TOKEN_MAX_LENGTH`. Fehler werden als `{ ok: false }` zurückgegeben.
-3. **Dekodierung:** Token nach Präfix `z`/`j` und Base64URL-Zeichen prüfen, Gesamtlänge ≤ `SHARE_TOKEN_MAX_LENGTH`. Base64URL dekodieren. Bei `z`: `DecompressionStream('deflate-raw')` streamend lesen und abbrechen, sobald die Ausgabe `SHARE_JSON_MAX_BYTES` überschreitet. Bei `j`: Rohbytes auf `SHARE_JSON_MAX_BYTES` prüfen. UTF-8 dekodieren, JSON parsen (Fehler abfangen), strikt validieren: Objekt, `v === SHARE_VERSION`, `t` kanonisch 1–`TITLE_MAX_LENGTH` Codepunkte, `e` Array mit 0–`MAX_ENTRIES` Einträgen; jeder Eintrag ein Array `[label, weight, colorIndex]` mit kanonischer, eindeutiger (case-insensitiv) Bezeichnung 1–`LABEL_MAX_LENGTH` Codepunkte, ganzzahligem `weight` ∈ [`WEIGHT_MIN`,`WEIGHT_MAX`] und ganzzahligem `colorIndex` ∈ [0, `COLOR_PALETTE.length - 1`]. Für jeden Eintrag eine ID über die injizierte ID-Fabrik erzeugen und auf Muster/Eindeutigkeit prüfen; Ergebnis `{ version: STORAGE_VERSION, title, entries, history: [] }`. Jeder Fehler liefert `{ ok: false }` ohne Exception.
+3. **Dekodierung:** Token nach Präfix `z`/`j` und Base64URL-Zeichen prüfen, Gesamtlänge ≤ `SHARE_TOKEN_MAX_LENGTH`. Base64URL dekodieren. Bei `z`: `DecompressionStream('deflate-raw')` streamend lesen und abbrechen, sobald die Ausgabe `SHARE_JSON_MAX_BYTES` überschreitet. Bei `j`: Rohbytes auf `SHARE_JSON_MAX_BYTES` prüfen. UTF-8 dekodieren, JSON parsen (Fehler abfangen), strikt validieren: Objekt, `v === SHARE_VERSION` (mit booleschem `d`) oder `v === SHARE_LEGACY_VERSION` (ohne `d`, wird als `removeDrawn: false` gelesen), `t` kanonisch 1–`TITLE_MAX_LENGTH` Codepunkte, `e` Array mit 0–`MAX_ENTRIES` Einträgen; jeder Eintrag ein Array `[label, weight, colorIndex]` mit kanonischer, eindeutiger (case-insensitiv) Bezeichnung 1–`LABEL_MAX_LENGTH` Codepunkte, ganzzahligem `weight` ∈ [`WEIGHT_MIN`,`WEIGHT_MAX`] und ganzzahligem `colorIndex` ∈ [0, `COLOR_PALETTE.length - 1`]. Für jeden Eintrag eine ID über die injizierte ID-Fabrik erzeugen und auf Muster/Eindeutigkeit prüfen; Ergebnis `{ version: STORAGE_VERSION, title, entries, history: [], removeDrawn }`. Jeder Fehler liefert `{ ok: false }` ohne Exception.
 4. **Grenzen:** Die Dekodierung ist rein clientseitig, begrenzt Eingabe- und Ausgabegröße und gibt niemals Rohinhalt in Hinweisen oder Konsole aus.
+
+### 8.9 Gezogene Werte entnehmen
+
+1. `updateRemoveDrawn(state, enabled)` prüft `typeof enabled === 'boolean'`; bei ungültigem oder unverändertem Wert wird derselbe Zustand zurückgegeben, sonst `{ ...state, removeDrawn: enabled }` ohne Änderung an `entries` oder `history`.
+2. Nach einer Drehung erstellt `recordSpinResult(state, winnerId, { id, at })` zuerst den Verlaufseintrag über `addHistory` (Momentaufnahme aus dem noch vorhandenen Gewinner). Schlägt die Verlaufsvalidierung fehl, bleibt der Zustand unverändert.
+3. Ist `state.removeDrawn === true` und `entries.length > 1`, wird der Gewinner anschließend aus `entries` gefiltert; die Reihenfolge der übrigen Einträge bleibt erhalten. Bei `entries.length <= 1` wird nichts entfernt. Der letzte Wert bleibt also immer bestehen.
+4. `history` bleibt für die laufende Sitzung erhalten und wird nie persistiert; die Entfernung des Gewinners ist Teil derselben Zustandsänderung und wird sofort gespeichert.
 
 ## 9. Technische Rahmenbedingungen
 
@@ -612,7 +635,7 @@ Abhängigkeitsrichtung: `constants` ← alle Module; `state`, `random`, `wheel-m
 - Keine Inline-Skripte, keine Inline-Style-Attribute, keine `on*`-Attribute, kein `eval`, kein `new Function`. Das dynamische Rad-`transform` ist ein SVG-Präsentationsattribut.
 - Nutzereingaben und Daten aus `localStorage` sind nicht vertrauenswürdig. Sie werden validiert und ausschließlich über `textContent`, `setAttribute` mit geprüften Werten oder DOM-Eigenschaften verwendet. `innerHTML`, `outerHTML`, `insertAdjacentHTML` und `document.write` sind mit Nutzerdaten verboten.
 - Keine Netzwerkanfragen zur Laufzeit (außer dem Laden der eigenen statischen Dateien), keine externen Schriften, Bibliotheken, Bilder oder APIs. Keine Cookies, keine Telemetrie, keine Tracker, keine Secrets im Repository.
-- Keine Ausgabe von Nutzereingaben in Konsole, URL oder Fehlermeldungen. Fehlermeldungen an Nutzer sind generisch und deutschsprachig. Ausnahme ist der ausdrücklich per Share-Button erzeugte, kodierte Teilen-Link im URL-Hash (nur Titel und Einträge, keine IDs/kein Verlauf); er wird nicht an den Server übertragen (Hash), vor der Verwendung strikt validiert und nie roh in Hinweisen oder Konsole ausgegeben.
+- Keine Ausgabe von Nutzereingaben in Konsole, URL oder Fehlermeldungen. Fehlermeldungen an Nutzer sind generisch und deutschsprachig. Ausnahme ist der ausdrücklich per Share-Button erzeugte, kodierte Teilen-Link im URL-Hash (nur Titel, Einträge und Einstellung, keine IDs/kein Verlauf); er wird nicht an den Server übertragen (Hash), vor der Verwendung strikt validiert und nie roh in Hinweisen oder Konsole ausgegeben.
 
 ### 9.4 Kompatibilität und Performance
 
@@ -638,8 +661,8 @@ Abhängigkeitsrichtung: `constants` ← alle Module; `state`, `random`, `wheel-m
 | AC-10 | Drehung | Bei ≥ 2 Einträgen startet „Drehen“ die Animation; nach Abschluss zeigt der Zeiger auf das zuvor gezogene Gewinnersegment; Ergebnis „Gewonnen: …“, Hervorhebung, Ansage und Verlaufseintrag stimmen mit dem Gewinner überein. |
 | AC-11 | Gewichtete Zufallsauswahl | Mit injizierter Zufallsfunktion wird jeder Wert `r ∈ [0, W-1]` genau dem erwarteten Eintrag gemäß kumulativer Gewichte zugeordnet; `randomInt` verwirft Werte oberhalb der Rejection-Grenze. |
 | AC-12 | Sperre während der Drehung | Während der aktiven Drehung sind Listenänderungen wirkungslos, „Drehen“ ist `aria-disabled="true"`, das Rad `aria-busy="true"`, der Fokus bleibt auf „Drehen“; die Ansage erfolgt erst nach Abschluss und genau einmal. |
-| AC-13 | Verlauf | 21 Ziehungen ergeben 20 Verlaufseinträge, neueste zuerst; Umbenennen, Umfärben oder Löschen eines Eintrags verändert alte Einträge nicht; „Verlauf leeren“ leert sofort. |
-| AC-14 | Persistenz | Einträge, Farben, Gewichte, Reihenfolge und Verlauf bleiben nach Neuladen erhalten; Rotation, Klappzustand und aktuelles Ergebnis nicht; fehlender Schlüssel erzeugt Demo-Daten, vorhandener leerer Zustand nicht. |
+| AC-13 | Verlauf | 21 Ziehungen ergeben 20 Verlaufseinträge, neueste zuerst; Umbenennen, Umfärben oder Löschen eines Eintrags verändert alte Einträge nicht; „Verlauf leeren“ leert sofort; der Verlauf wird nicht gespeichert und startet nach Neuladen leer. |
+| AC-14 | Persistenz | Einträge, Farben, Gewichte, Reihenfolge und Einstellung bleiben nach Neuladen erhalten; Verlauf, Rotation, Klappzustand und aktuelles Ergebnis nicht; fehlender Schlüssel erzeugt Demo-Daten, vorhandener leerer Zustand nicht; im `localStorage`-Wert ist kein `history`-Feld enthalten. |
 | AC-15 | Speicherfehler | Ungültiges JSON/Schema/Version: Rohwert wird nach Möglichkeit gesichert, Demo-Zustand geladen, Hinweis sichtbar. Nicht verfügbarer oder voller Speicher: App bleibt bedienbar, Hinweis erscheint einmal, keine unbehandelte Exception. |
 | AC-16 | Reduzierte Bewegung | Bei `prefers-reduced-motion: reduce` wird keine Animationsschleife gestartet; Ergebnis, Hervorhebung, Ansage und Verlauf erscheinen unmittelbar nach Auslösen. |
 | AC-17 | Tastatur und Screenreader | Alle Bedienelemente sind in DOM-Reihenfolge per Tab erreichbar; Radios nutzen Pfeiltasten; Fokus ist sichtbar; Fehlermeldungen sind verknüpft; wiederholte identische Gewinner werden erneut angesagt; das SVG hat eine vollständige Beschreibung. |
@@ -649,18 +672,20 @@ Abhängigkeitsrichtung: `constants` ← alle Module; `state`, `random`, `wheel-m
 | AC-21 | Löschmodus | Erster Klick auf „Einträge löschen“ klappt alle Einträge ein, markiert alle als Löschkandidaten mit rotem Punkt (`aria-pressed="true"`), zeigt den Hinweis, deaktiviert Hinzufügen/Werteliste und setzt den Button auf `aria-pressed="true"`. Klicken auf eine Zeile entfernt den Punkt und setzt `aria-pressed="false"`; erneutes Klicken auf dieselbe Zeile stellt den Kandidatenstatus wieder her. |
 | AC-22 | Mehrfachlöschung | Zweiter Klick löscht genau die markierten Kandidaten in einem Schritt; nicht markierte Einträge behalten Reihenfolge, IDs, Gewicht und Farbe; Verlauf bleibt, Ergebnis wird gelöscht, Rotation bei < 2 Einträgen 0, sofort gespeichert. Modus endet, Fokus auf erstem verbleibenden Toggle bzw. „Eintrag hinzufügen“. Ohne Kandidaten wird nichts gelöscht und der Fokus bleibt auf „Einträge löschen“. Während der Drehung sind Button und Kandidaten-Zeilen deaktiviert und die Handler weisen Änderungen ab; nach Neuladen ist kein Löschmodus aktiv. |
 | AC-23 | Titel bearbeiten | Bleistift-Button neben dem Titel öffnet den Editor mit fokussiertem, markiertem Feld (`aria-expanded="true"`); gültige Eingabe aktualisiert Überschrift, Dokumenttitel, Radbeschreibung und Speicherung live, ohne Liste/Rad neu zu rendern oder Ergebnis/Verlauf zu löschen. Leer/zu lang zeigt `aria-invalid` und verknüpfte Meldung; Enter/Escape/Blur setzen ungültige Entwürfe zurück, schließen den Editor und führen den Fokus zurück zum Bleistift bzw. beim Blur zum neuen Fokusziel. |
-| AC-24 | Teilen-Link erzeugen | Share-Button kodiert Titel und Einträge (ohne IDs/Verlauf/Ergebnis/Rotation) kompakt in `#rad=…`, kopiert den Link in die Zwischenablage und meldet „Link in die Zwischenablage kopiert.“. Bei Clipboard-Fehler erscheint die Fehlermeldung und ein fokussiertes, markiertes, schreibgeschütztes Kopierfeld mit dem Link; Doppelklicks erzeugen keine parallelen Vorgänge. |
-| AC-25 | Teilen-Link laden/ungültig | Öffnen eines gültigen Links übernimmt Titel, Reihenfolge, Bezeichnungen, Gewichte und Farben mit frischen IDs und leerem Verlauf, klappt alle Einträge ein, setzt Rotation/Ergebnis/Löschmodus zurück, speichert sofort und entfernt den Hash per `replaceState`; eine geteilte leere Liste bleibt leer. Ein manipulierter/ungültiger/zu großer Token wird verworfen, der Hash entfernt, ein generischer Hinweis gezeigt und der lokale Stand geladen; andere Hashes bleiben unberührt. |
-| AC-26 | Speicher-Migration v1→v2 | Ein gültiger v1-Stand unter `rota.state.v1` wird beim Laden mit Titel „Glücksrad“ nach `rota.state.v2` migriert und gespeichert; der v1-Schlüssel bleibt unverändert. Ein ungültiger v1- oder v2-Stand wird nach Backup unter `rota.state.v2.backup.<timestamp>` mit Demo-Daten ersetzt und gemeldet. |
+| AC-24 | Teilen-Link erzeugen | Share-Button kodiert Titel, Einträge und Einstellung „Gezogene Werte entnehmen“ (ohne IDs/Verlauf/Ergebnis/Rotation) kompakt in `#rad=…`, kopiert den Link in die Zwischenablage und meldet „Link in die Zwischenablage kopiert.“. Bei Clipboard-Fehler erscheint die Fehlermeldung und ein fokussiertes, markiertes, schreibgeschütztes Kopierfeld mit dem Link; Doppelklicks erzeugen keine parallelen Vorgänge. |
+| AC-25 | Teilen-Link laden/ungültig | Öffnen eines gültigen Links übernimmt Titel, Reihenfolge, Bezeichnungen, Gewichte, Farben und die Einstellung „Gezogene Werte entnehmen“ mit frischen IDs und leerem Verlauf, klappt alle Einträge ein, setzt Rotation/Ergebnis/Löschmodus zurück, speichert sofort und entfernt den Hash per `replaceState`; eine geteilte leere Liste bleibt leer; ein v1-Link ohne Einstellung lädt mit „Gezogene Werte entnehmen“ aus. Ein manipulierter/ungültiger/zu großer Token wird verworfen, der Hash entfernt, ein generischer Hinweis gezeigt und der lokale Stand geladen; andere Hashes bleiben unberührt. |
+| AC-26 | Speicher-Migration v1/v2→v3 | Ein gültiger v2-Stand unter `rota.state.v2` wird mit `removeDrawn: false` und leerem Verlauf nach `rota.state.v3` migriert und gespeichert; ein gültiger v1-Stand unter `rota.state.v1` wird mit Titel „Glücksrad“, `removeDrawn: false` und leerem Verlauf nach v3 migriert; alte Schlüssel bleiben unverändert. Ein ungültiger v1-, v2- oder v3-Stand wird nach Backup unter `rota.state.v3.backup.<timestamp>` mit Demo-Daten ersetzt und gemeldet. |
+| AC-27 | Gezogene Werte entnehmen | Der Konfigurationsknopf klappt das Panel mit der Checkbox „Gezogene Werte entnehmen“ ein/aus (`aria-expanded` synchron, Escape schließt und fokussiert den Button). Umschalten speichert sofort, löscht weder Ergebnis noch Verlauf und überlebt Neuladen sowie Teilen-Link. Während einer Drehung ist die Checkbox deaktiviert und der Handler weist Änderungen ab. |
+| AC-28 | Entfernen nach Drehung | Bei aktiver Einstellung wird der Gewinner nach Abschluss der Drehung aus Liste und Rad entfernt, während Ergebnisbanner und Verlaufseintrag erhalten bleiben; die übrigen Einträge behalten Reihenfolge, Werte und Farben; bei 2 Einträgen bleibt genau 1 Eintrag übrig, der bei weiteren Drehungen nicht entfernt wird und „Drehen“ deaktiviert; Fokus bleibt auf „Drehen“, Speicherung erfolgt sofort. Bei deaktivierter Einstellung bleibt der Gewinner erhalten. |
 
 ## 11. Teststrategie
 
 - **Unit-Tests (Node, `node --test`, keine Abhängigkeiten):** alle DOM-freien Module.
-  - `state`: Label-Kanonisierung und -Validierung (leer, Whitespace, 40/41 Codepunkte, Emoji, Duplikate mit Groß-/Kleinschreibung), Titel-Kanonisierung/-Validierung und `updateTitle` (leer, 40/41 Codepunkte, Emoji, unverändert, Verlauf/Ergebnis bleiben), Gewichtsgrenzen und -typen, maximale Eintragszahl, Standardbezeichnung, Unveränderlichkeit, Reihenfolge, Verlaufskapazität und Momentaufnahmen, Löschen/Ändern ohne Verlaufsänderung; Werteliste (Trennzeichen, Kanonisierung, leere Teile, Atomarität, Kapazität, Duplikate bestehend/intern, sequenzielle Farbvergabe, ID-Fehler); Mehrfachlöschung (Kandidatenauswahl, Reihenfolge, Verlauf, leere/ungültige Eingaben, Immutabilität).
+  - `state`: Label-Kanonisierung und -Validierung (leer, Whitespace, 40/41 Codepunkte, Emoji, Duplikate mit Groß-/Kleinschreibung), Titel-Kanonisierung/-Validierung und `updateTitle` (leer, 40/41 Codepunkte, Emoji, unverändert, Verlauf/Ergebnis bleiben), Einstellung „Gezogene Werte entnehmen“ (`updateRemoveDrawn` inkl. Typ/Idempotenz/Immutabilität), `recordSpinResult` (Einstellung aus/an, Entfernung des Gewinners, Verlauf bleibt, letzter Wert bleibt, ungültige Eingaben), Gewichtsgrenzen und -typen, maximale Eintragszahl, Standardbezeichnung, Unveränderlichkeit, Reihenfolge, Verlaufskapazität und Momentaufnahmen, Löschen/Ändern ohne Verlaufsänderung; Werteliste (Trennzeichen, Kanonisierung, leere Teile, Atomarität, Kapazität, Duplikate bestehend/intern, sequenzielle Farbvergabe, ID-Fehler); Mehrfachlöschung (Kandidatenauswahl, Reihenfolge, Verlauf, leere/ungültige Eingaben, Immutabilität).
   - `random`: Rejection Sampling mit injizierten Rohwerten und Grenzwerten, `pickWeighted` für alle `r` bei unterschiedlichen Gewichten, Fehler bei leerer Liste/nicht-positivem Maximum, ID-Fallback.
   - `wheel-math`: Segmentgrenzen und Summe 360, Start bei 12 Uhr, Vollkreis-Sonderfall, Drehplan für beliebige `R0` (auch negativ/größer als 360), Zielwinkel liegt für alle erlaubten `f` im Gewinnersegment, `R1 > R0`, mindestens 5 volle Umdrehungen, Normalisierung, Easing-Endpunkte.
-  - `storage`: Roundtrip mit Titel, fehlender Schlüssel, gültige leere Liste, v1→v2-Migration (gültig, ungültig, v1 bleibt erhalten), ungültiges JSON, falsche Version, fehlende/ungültige Felder inkl. Titel, unbekannte Farbe, doppelte IDs/Bezeichnungen, zu lange Listen, Backup-Aufruf, Backup-Fehler, `getItem`-/`setItem`-Ausnahmen.
-  - `share`: Encode/Decode-Roundtrip für Titel und Einträge (inkl. Unicode/Emoji, 0, 1 und 24 Einträge, Gewichte, Palettenindizes, Fallback ohne `CompressionStream`), Hash-Token-Präfixe, zu lange Tokens, ungültiges Base64URL, Dekompressionsfehler, Größenüberschreitung (komprimiert und unkomprimiert), ungültiges JSON/Schema/Version, nicht-kanonische/zu lange/doppelte Bezeichnungen, ungültige Gewichte/Farbindizes, ID-Fehler, leere Eingaben und Unveränderlichkeit.
-- **Browser-Prüfung (manuell, sofern kein Browser-Automationstool ausdrücklich beauftragt wurde):** Abnahmekriterien AC-01 bis AC-26 in aktuellen Browsern, Tastaturbedienung, Emulation von `prefers-reduced-motion`, Viewports 320/375/900/1440 px, Speicherfehler und v1-Migration (z. B. Speicher in den DevTools blockieren, beschädigten Wert setzen, `rota.state.v1` anlegen), Teilen-Link in neuem Tab/Inkognito sowie mit manipuliertem Hash, Clipboard-Fehlerfall, Netzwerk-Tab und CSP-Konsole.
+  - `storage`: Roundtrip mit Titel und `removeDrawn` ohne gespeicherten Verlauf, fehlender Schlüssel, gültige leere Liste, v2→v3- und v1→v3-Migration (gültig, ungültig, alter Verlauf wird verworfen, alte Schlüssel bleiben erhalten), ungültiges JSON, falsche Version, fehlende/ungültige Felder inkl. Titel und `removeDrawn`, ignoriertes `history`-Feld in v3, strikte v2-/v1-Verlaufsvalidierung, unbekannte Farbe, doppelte IDs/Bezeichnungen, zu lange Listen, Backup-Aufruf, Backup-Fehler, `getItem`-/`setItem`-Ausnahmen.
+  - `share`: Encode/Decode-Roundtrip für Titel, Einstellung und Einträge (inkl. Unicode/Emoji, 0, 1 und 24 Einträge, Gewichte, Palettenindizes, Fallback ohne `CompressionStream`), Legacy-v1-Token ohne Einstellung, Hash-Token-Präfixe, zu lange Tokens, ungültiges Base64URL, Dekompressionsfehler, Größenüberschreitung (komprimiert und unkomprimiert), ungültiges JSON/Schema/Version, nicht-kanonische/zu lange/doppelte Bezeichnungen, ungültige Gewichte/Farbindizes/Einstellung, ID-Fehler, leere Eingaben und Unveränderlichkeit.
+- **Browser-Prüfung (manuell, sofern kein Browser-Automationstool ausdrücklich beauftragt wurde):** Abnahmekriterien AC-01 bis AC-28 in aktuellen Browsern, Tastaturbedienung, Emulation von `prefers-reduced-motion`, Viewports 320/375/900/1440 px, Speicherfehler sowie v2-/v1-Migration (z. B. Speicher in den DevTools blockieren, beschädigten Wert setzen, `rota.state.v2`/`rota.state.v1` anlegen), Teilen-Link in neuem Tab/Inkognito sowie mit manipuliertem Hash, Clipboard-Fehlerfall, Netzwerk-Tab und CSP-Konsole.
 - **Statische Prüfung:** Suche nach verbotenen APIs (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, `Math.random`, `console.log`) im Produktivcode; CSP-Meta-Tag vorhanden; keine externen URLs in `index.html`, `styles.css` oder `src/`.
 - Tests, die Zufall oder Zeit benötigen, sind deterministisch (injizierte Funktionen, feste Zeitpunkte) und dürfen nicht flaky sein.

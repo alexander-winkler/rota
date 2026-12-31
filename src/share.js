@@ -3,6 +3,7 @@ import {
   MAX_ENTRIES,
   SAFE_ID_PATTERN,
   SHARE_JSON_MAX_BYTES,
+  SHARE_LEGACY_VERSION,
   SHARE_TOKEN_MAX_LENGTH,
   SHARE_TOKEN_PREFIX_DEFLATE,
   SHARE_TOKEN_PREFIX_PLAIN,
@@ -105,6 +106,7 @@ function buildSharePayload(state) {
 
   const titleValidation = validateTitle(state.title);
   if (!titleValidation.valid || titleValidation.value !== state.title) return null;
+  if (typeof state.removeDrawn !== 'boolean') return null;
   if (!Array.isArray(state.entries) || state.entries.length > MAX_ENTRIES) return null;
 
   const existing = [];
@@ -128,13 +130,24 @@ function buildSharePayload(state) {
     entries.push([label, weight, colorIndex]);
   }
 
-  return { v: SHARE_VERSION, t: state.title, e: entries };
+  return {
+    v: SHARE_VERSION,
+    t: state.title,
+    e: entries,
+    d: state.removeDrawn,
+  };
 }
 
 function parseSharePayload(value, idFactory) {
   if (!isPlainObject(value)) return null;
-  if (value.v !== SHARE_VERSION) return null;
+  if (value.v !== SHARE_VERSION && value.v !== SHARE_LEGACY_VERSION) return null;
   if (typeof value.t !== 'string') return null;
+
+  let removeDrawn = false;
+  if (value.v === SHARE_VERSION) {
+    if (typeof value.d !== 'boolean') return null;
+    removeDrawn = value.d;
+  }
 
   const titleValidation = validateTitle(value.t);
   if (!titleValidation.valid || titleValidation.value !== value.t) return null;
@@ -187,6 +200,7 @@ function parseSharePayload(value, idFactory) {
     title: value.t,
     entries,
     history: [],
+    removeDrawn,
   };
 }
 

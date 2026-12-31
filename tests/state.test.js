@@ -31,9 +31,11 @@ import {
   parseValueList,
   parseWeight,
   pickAutoColor,
+  recordSpinResult,
   updateEntryColor,
   updateEntryLabel,
   updateEntryWeight,
+  updateRemoveDrawn,
   updateTitle,
   validateLabel,
   validateTitle,
@@ -67,7 +69,9 @@ test('createDemoState builds the four demo entries with injected ids', () => {
     })),
   );
   assert.deepEqual(state.history, []);
+  assert.equal(state.removeDrawn, false);
   assert.equal(createEmptyState().title, DEFAULT_TITLE);
+  assert.equal(createEmptyState().removeDrawn, false);
 });
 
 test('validateTitle canonicalizes and enforces 1 to 40 code points', () => {
@@ -354,6 +358,72 @@ test('addHistory validates entry, history id and timestamp', () => {
   assert.equal(addHistory(state, 'demo-1', { id: 'h-1', at: '2026-12-29' }), state);
   assert.equal(addHistory(state, 'demo-1', { id: 'h-1', at: '2026-02-30T12:00:00.000Z' }), state);
   assert.equal(addHistory(state, 'demo-1', { id: 'h-1', at: '2026-12-29T12:00:00.000Z' }).history.length, 1);
+});
+
+test('updateRemoveDrawn toggles persistently without touching entries or history', () => {
+  const state = addHistory(demoState(), 'demo-1', { id: 'h-1', at: fixedTime(0) });
+
+  const enabled = updateRemoveDrawn(state, true);
+  assert.equal(enabled.removeDrawn, true);
+  assert.equal(state.removeDrawn, false);
+  assert.equal(enabled.entries, state.entries);
+  assert.equal(enabled.history, state.history);
+  assert.notEqual(enabled, state);
+
+  assert.equal(updateRemoveDrawn(enabled, true), enabled);
+  assert.equal(updateRemoveDrawn(enabled, false).removeDrawn, false);
+  assert.equal(updateRemoveDrawn(enabled, 'true'), enabled);
+  assert.equal(updateRemoveDrawn(enabled, 1), enabled);
+  assert.equal(updateRemoveDrawn(enabled, undefined), enabled);
+});
+
+test('recordSpinResult removes the winner only when the setting is active', () => {
+  const state = demoState();
+
+  const kept = recordSpinResult(state, 'demo-2', { id: 'h-1', at: fixedTime(0) });
+  assert.deepEqual(kept.entries.map((entry) => entry.id), ['demo-1', 'demo-2', 'demo-3', 'demo-4']);
+  assert.equal(kept.history[0].label, 'Sushi');
+  assert.equal(kept.removeDrawn, false);
+
+  const removingState = updateRemoveDrawn(state, true);
+  const removed = recordSpinResult(removingState, 'demo-2', {
+    id: 'h-2',
+    at: fixedTime(1),
+  });
+  assert.deepEqual(removed.entries.map((entry) => entry.id), ['demo-1', 'demo-3', 'demo-4']);
+  assert.deepEqual(removed.entries.map((entry) => entry.label), ['Pizza', 'Burger', 'Salat']);
+  assert.deepEqual(removed.history, [
+    {
+      id: 'h-2',
+      entryId: 'demo-2',
+      label: 'Sushi',
+      color: 'amber',
+      at: fixedTime(1),
+    },
+  ]);
+  assert.equal(removed.removeDrawn, true);
+  assert.equal(removingState.entries.length, 4, 'input state is not mutated');
+  assert.equal(recordSpinResult(removingState, 'missing', { id: 'h-3', at: fixedTime(2) }), removingState);
+  assert.equal(recordSpinResult(removingState, 'demo-1', { id: 'bad id', at: fixedTime(2) }), removingState);
+});
+
+test('recordSpinResult keeps the last remaining entry even when removal is active', () => {
+  const twoEntries = {
+    ...demoState(),
+    entries: demoState().entries.slice(0, 2),
+    removeDrawn: true,
+  };
+  const oneLeft = recordSpinResult(twoEntries, 'demo-1', { id: 'h-1', at: fixedTime(0) });
+  assert.deepEqual(oneLeft.entries.map((entry) => entry.id), ['demo-2']);
+  assert.equal(oneLeft.history[0].entryId, 'demo-1');
+
+  const alreadyOne = {
+    ...oneLeft,
+    history: [],
+  };
+  const kept = recordSpinResult(alreadyOne, 'demo-2', { id: 'h-2', at: fixedTime(1) });
+  assert.deepEqual(kept.entries.map((entry) => entry.id), ['demo-2']);
+  assert.equal(kept.history[0].entryId, 'demo-2');
 });
 
 test('clearHistory is immutable and idempotent', () => {

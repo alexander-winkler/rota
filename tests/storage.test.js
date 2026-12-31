@@ -8,14 +8,18 @@ import {
   LEGACY_STORAGE_KEY,
   LEGACY_STORAGE_VERSION,
   MAX_ENTRIES,
+  REMOVE_DRAWN_DEFAULT,
   STORAGE_KEY,
   STORAGE_VERSION,
+  V2_STORAGE_KEY,
+  V2_STORAGE_VERSION,
 } from '../src/constants.js';
 import {
   isValidState,
   loadState,
   normalizeAndValidateLegacyState,
   normalizeAndValidateState,
+  normalizeAndValidateV2State,
   saveState,
 } from '../src/storage.js';
 
@@ -43,12 +47,24 @@ function validState(overrides = {}) {
         at: '2026-12-29T12:00:01.000Z',
       },
     ],
+    removeDrawn: REMOVE_DRAWN_DEFAULT,
+    ...overrides,
+  };
+}
+
+function v2State(overrides = {}) {
+  const { title, entries, history } = validState();
+  return {
+    version: V2_STORAGE_VERSION,
+    title,
+    entries,
+    history,
     ...overrides,
   };
 }
 
 function legacyState(overrides = {}) {
-  const { title, version, ...rest } = validState();
+  const { title, version, removeDrawn, ...rest } = validState();
   return {
     version: LEGACY_STORAGE_VERSION,
     entries: rest.entries,
@@ -98,10 +114,12 @@ test('normalizeAndValidateState accepts valid state and drops unknown fields', (
   });
 
   const normalized = normalizeAndValidateState(input);
-  assert.deepEqual(normalized, validState());
+  assert.deepEqual(normalized, { ...validState(), history: [] });
   assert.equal(isValidState(input), true);
   assert.equal(isValidState(validState({ version: 1 })), false);
+  assert.equal(isValidState(validState({ version: 2 })), false);
   assert.equal(isValidState(validState({ version: 99 })), false);
+  assert.equal(isValidState(validState({ removeDrawn: true })), true);
 });
 
 test('normalizeAndValidateState validates the title strictly', () => {
@@ -122,22 +140,43 @@ test('normalizeAndValidateState validates the title strictly', () => {
   assert.equal(isValidState(missingTitle), false);
 });
 
-test('valid empty lists and history ties are accepted', () => {
-  assert.deepEqual(normalizeAndValidateState(validState({ entries: [], history: [] })), {
-    version: 2,
-    title: DEFAULT_TITLE,
-    entries: [],
-    history: [],
-  });
+test('normalizeAndValidateState validates the removeDrawn boolean strictly', () => {
+  assert.equal(isValidState(validState({ removeDrawn: false })), true);
+  assert.equal(isValidState(validState({ removeDrawn: true })), true);
 
-  const tied = validState();
-  tied.history[0].at = tied.history[1].at;
-  assert.equal(isValidState(tied), true);
+  for (const removeDrawn of [undefined, null, 0, 1, 'true', 'false', {}]) {
+    assert.equal(
+      isValidState(validState({ removeDrawn })),
+      false,
+      `expected invalid removeDrawn: ${String(removeDrawn)}`,
+    );
+  }
 
-  // A history entry may reference a deleted entry.
-  const snapshotOnly = validState();
-  snapshotOnly.history[0].entryId = 'deleted-entry';
-  assert.equal(isValidState(snapshotOnly), true);
+  const missingRemoveDrawn = validState();
+  delete missingRemoveDrawn.removeDrawn;
+  assert.equal(isValidState(missingRemoveDrawn), false);
+});
+
+test('the persisted v3 state ignores any legacy history field', () => {
+  const withHistory = normalizeAndValidateState(validState());
+  assert.deepEqual(withHistory.history, []);
+
+  const withMalformedHistory = normalizeAndValidateState(validState({ history: null }));
+  assert.notEqual(withMalformedHistory, null);
+  assert.deepEqual(withMalformedHistory.history, []);
+
+  const tooManyHistory = normalizeAndValidateState(
+    validState({
+      history: Array.from({ length: HISTORY_MAX + 1 }, (_, index) => ({
+        id: `h-${index}`,
+        entryId: 'entry-1',
+        label: 'Pizza',
+        color: 'coral',
+        at: new Date(Date.UTC(2026, 0, 1, 0, 0, 0) - index * 1000).toISOString(),
+      })),
+    }),
+  );
+  assert.deepEqual(tooManyHistory.history, []);
 });
 
 test('normalizeAndValidateState rejects malformed states', () => {
@@ -149,8 +188,9 @@ test('normalizeAndValidateState rejects malformed states', () => {
   assertInvalid([]);
   assertInvalid('state');
   assertInvalid(validState({ version: 1 }));
+  assertInvalid(validState({ version: 2 }));
+  assertInvalid(validState({ removeDrawn: 'yes' }));
   assertInvalid(validState({ entries: 'nope' }));
-  assertInvalid(validState({ history: null }));
   assertInvalid(validState({ entries: [{ id: 'e', label: 'Pizza', weight: 1, color: 'magenta' }] }));
   assertInvalid(validState({ entries: [{ id: 'e', label: 'Pizza', weight: 0, color: 'coral' }] }));
   assertInvalid(validState({ entries: [{ id: 'e', label: 'Pizza', weight: 1.5, color: 'coral' }] }));
@@ -180,8 +220,10 @@ test('normalizeAndValidateState rejects malformed states', () => {
     })),
   });
   assertInvalid(tooManyEntries);
+});
 
-  const base = validState();
+test('normalizeAndValidateV2State still validates legacy history strictly', () => {
+  const base = v2State();
   const historyCases = [
     [{ ...base.history[0], id: 'bad id' }, base.history[1]],
     [{ ...base.history[0], entryId: 'bad id' }, base.history[1]],
@@ -196,23 +238,18 @@ test('normalizeAndValidateState rejects malformed states', () => {
     [base.history[1], base.history[0]],
   ];
   for (const history of historyCases) {
-    assertInvalid({ ...base, history }, `history case: ${JSON.stringify(history)}`);
+    assert.equal(
+      normalizeAndValidateV2State({ ...base, history }),
+      null,
+      `history case: ${JSON.stringify(history)}`,
+    );
   }
 
-  const tooManyHistory = {
-    ...base,
-    history: Array.from({ length: HISTORY_MAX + 1 }, (_, index) => ({
-      id: `h-${index}`,
-      entryId: 'entry-1',
-      label: 'Pizza',
-      color: 'coral',
-      at: new Date(Date.UTC(2026, 0, 1, 0, 0, 0) - index * 1000).toISOString(),
-    })),
-  };
-  assertInvalid(tooManyHistory);
+  assert.equal(normalizeAndValidateV2State({ ...base, history: null }), null);
+  assert.equal(normalizeAndValidateV2State({ ...base, history: 'nope' }), null);
 });
 
-test('normalizeAndValidateLegacyState accepts v1 without title and rejects v2', () => {
+test('normalizeAndValidateLegacyState accepts v1 without title and rejects newer versions', () => {
   assert.deepEqual(normalizeAndValidateLegacyState(legacyState()), {
     version: LEGACY_STORAGE_VERSION,
     entries: validState().entries,
@@ -223,6 +260,24 @@ test('normalizeAndValidateLegacyState accepts v1 without title and rejects v2', 
   assert.equal(normalizeAndValidateLegacyState(legacyState({ entries: 'nope' })), null);
 });
 
+test('normalizeAndValidateV2State accepts v2 with title and rejects v1/v3', () => {
+  assert.deepEqual(normalizeAndValidateV2State(v2State({ title: 'Mittagspause' })), {
+    version: V2_STORAGE_VERSION,
+    title: 'Mittagspause',
+    entries: validState().entries,
+    history: validState().history,
+  });
+  assert.equal(normalizeAndValidateV2State(validState()), null);
+  assert.equal(normalizeAndValidateV2State(legacyState()), null);
+  assert.equal(normalizeAndValidateV2State(v2State({ title: ' ' })), null);
+  assert.deepEqual(normalizeAndValidateV2State(v2State({ removeDrawn: true })), {
+    version: V2_STORAGE_VERSION,
+    title: DEFAULT_TITLE,
+    entries: validState().entries,
+    history: validState().history,
+  });
+});
+
 test('loadState reports unavailable storage and read errors', () => {
   assert.deepEqual(loadState(null), { status: 'unavailable' });
 
@@ -231,22 +286,61 @@ test('loadState reports unavailable storage and read errors', () => {
   assert.deepEqual(loadState(storage), { status: 'unavailable' });
 });
 
-test('loadState returns missing or loaded v2 state', () => {
+test('loadState returns missing or loaded v3 state with fresh history and removeDrawn', () => {
   assert.deepEqual(loadState(new MemoryStorage()), { status: 'missing' });
 
-  const valid = validState();
+  const valid = validState({ removeDrawn: true });
   const storage = new MemoryStorage({ [STORAGE_KEY]: JSON.stringify(valid) });
   const result = loadState(storage);
   assert.equal(result.status, 'loaded');
-  assert.deepEqual(result.state, valid);
+  assert.deepEqual(result.state, { ...valid, history: [] });
   assert.equal(result.migrated, undefined);
 
-  const empty = { version: 2, title: 'Leer', entries: [], history: [] };
-  const emptyStorage = new MemoryStorage({ [STORAGE_KEY]: JSON.stringify(empty) });
-  assert.deepEqual(loadState(emptyStorage), { status: 'loaded', state: empty });
+  const storedWithoutHistory = {
+    version: STORAGE_VERSION,
+    title: 'Leer',
+    entries: [],
+    removeDrawn: false,
+  };
+  const emptyStorage = new MemoryStorage({
+    [STORAGE_KEY]: JSON.stringify(storedWithoutHistory),
+  });
+  assert.deepEqual(loadState(emptyStorage), {
+    status: 'loaded',
+    state: { ...storedWithoutHistory, history: [] },
+  });
+
+  const withLegacyHistory = new MemoryStorage({
+    [STORAGE_KEY]: JSON.stringify({
+      ...storedWithoutHistory,
+      history: validState().history,
+    }),
+  });
+  assert.deepEqual(loadState(withLegacyHistory).state.history, []);
 });
 
-test('loadState migrates a valid v1 state to v2 without touching the legacy key', () => {
+test('loadState migrates a valid v2 state to v3 with removeDrawn off and keeps the old key', () => {
+  const v2Raw = JSON.stringify(v2State({ title: 'Mittagspause' }));
+  const storage = new MemoryStorage({ [V2_STORAGE_KEY]: v2Raw });
+  const result = loadState(storage);
+
+  assert.deepEqual(result, {
+    status: 'loaded',
+    state: {
+      version: STORAGE_VERSION,
+      title: 'Mittagspause',
+      entries: validState().entries,
+      history: [],
+      removeDrawn: REMOVE_DRAWN_DEFAULT,
+    },
+    migrated: true,
+  });
+  assert.equal(storage.getItem(V2_STORAGE_KEY), v2Raw);
+  assert.equal(storage.getItem(STORAGE_KEY), null);
+  assert.equal(storage.setCalls.length, 0);
+});
+
+test('loadState migrates a valid v1 state to v3 without touching the legacy key', () => {
   const legacyRaw = JSON.stringify(legacyState());
   const storage = new MemoryStorage({ [LEGACY_STORAGE_KEY]: legacyRaw });
   const result = loadState(storage);
@@ -257,7 +351,8 @@ test('loadState migrates a valid v1 state to v2 without touching the legacy key'
       version: STORAGE_VERSION,
       title: DEFAULT_TITLE,
       entries: validState().entries,
-      history: validState().history,
+      history: [],
+      removeDrawn: REMOVE_DRAWN_DEFAULT,
     },
     migrated: true,
   });
@@ -266,19 +361,33 @@ test('loadState migrates a valid v1 state to v2 without touching the legacy key'
   assert.equal(storage.setCalls.length, 0);
 });
 
-test('loadState prefers a valid v2 key over the legacy key', () => {
+test('loadState prefers v3 over v2 and v1, and v2 over v1', () => {
   const storage = new MemoryStorage({
-    [STORAGE_KEY]: JSON.stringify(validState({ title: 'Neu' })),
+    [STORAGE_KEY]: JSON.stringify(validState({ title: 'Neu', removeDrawn: true })),
+    [V2_STORAGE_KEY]: JSON.stringify(v2State({ title: 'Alt' })),
     [LEGACY_STORAGE_KEY]: JSON.stringify(legacyState()),
   });
   const result = loadState(storage);
   assert.equal(result.status, 'loaded');
   assert.equal(result.state.title, 'Neu');
+  assert.equal(result.state.removeDrawn, true);
+  assert.deepEqual(result.state.history, []);
   assert.equal(result.migrated, undefined);
+
+  const v2Only = new MemoryStorage({
+    [V2_STORAGE_KEY]: JSON.stringify(v2State({ title: 'Alt' })),
+    [LEGACY_STORAGE_KEY]: JSON.stringify(legacyState()),
+  });
+  const v2Result = loadState(v2Only);
+  assert.equal(v2Result.status, 'loaded');
+  assert.equal(v2Result.state.title, 'Alt');
+  assert.equal(v2Result.state.removeDrawn, false);
+  assert.deepEqual(v2Result.state.history, []);
+  assert.equal(v2Result.migrated, true);
 });
 
 test('loadState backs up invalid JSON and invalid state before failing', () => {
-  const rawJson = '{"version": 2, "entries": [';
+  const rawJson = '{"version": 3, "entries": [';
   const jsonStorage = new MemoryStorage({ [STORAGE_KEY]: rawJson });
   const jsonResult = loadState(jsonStorage, { now: () => 1700000000000 });
   assert.deepEqual(jsonResult, { status: 'invalid', reason: 'parse-error', backupSaved: true });
@@ -290,6 +399,14 @@ test('loadState backs up invalid JSON and invalid state before failing', () => {
   const stateResult = loadState(stateStorage, { now: () => 'ts' });
   assert.deepEqual(stateResult, { status: 'invalid', reason: 'invalid-state', backupSaved: true });
   assert.equal(stateStorage.getItem(`${BACKUP_KEY_PREFIX}ts`), rawState);
+
+  const rawV2 = JSON.stringify(v2State({ entries: 'nope' }));
+  const v2Storage = new MemoryStorage({ [V2_STORAGE_KEY]: rawV2 });
+  const v2Result = loadState(v2Storage, { now: () => 'v2' });
+  assert.deepEqual(v2Result, { status: 'invalid', reason: 'invalid-state', backupSaved: true });
+  assert.equal(v2Storage.getItem(`${BACKUP_KEY_PREFIX}v2`), rawV2);
+  assert.equal(v2Storage.getItem(V2_STORAGE_KEY), rawV2);
+  assert.equal(v2Storage.getItem(STORAGE_KEY), null);
 
   const rawLegacy = JSON.stringify(legacyState({ entries: 'nope' }));
   const legacyStorage = new MemoryStorage({ [LEGACY_STORAGE_KEY]: rawLegacy });
@@ -310,12 +427,19 @@ test('loadState still reports invalid state when backup storage fails', () => {
   assert.deepEqual(result, { status: 'invalid', reason: 'parse-error', backupSaved: false });
 });
 
-test('saveState round-trips valid state and normalizes unknown fields', () => {
+test('saveState stores no history and normalizes unknown fields', () => {
   const storage = new MemoryStorage();
   const input = validState({ extra: 'drop me' });
   const result = saveState(storage, input);
   assert.deepEqual(result, { ok: true });
-  assert.deepEqual(JSON.parse(storage.getItem(STORAGE_KEY)), validState());
+  const persisted = JSON.parse(storage.getItem(STORAGE_KEY));
+  assert.deepEqual(persisted, {
+    version: STORAGE_VERSION,
+    title: DEFAULT_TITLE,
+    entries: validState().entries,
+    removeDrawn: false,
+  });
+  assert.equal('history' in persisted, false);
   assert.equal(storage.setCalls.length, 1);
 });
 
@@ -324,7 +448,13 @@ test('saveState handles missing storage, invalid state and write failures', () =
 
   const storage = new MemoryStorage();
   assert.deepEqual(
-    saveState(storage, { version: 2, title: DEFAULT_TITLE, entries: 'nope', history: [] }),
+    saveState(storage, {
+      version: STORAGE_VERSION,
+      title: DEFAULT_TITLE,
+      entries: 'nope',
+      history: [],
+      removeDrawn: false,
+    }),
     { ok: false, reason: 'invalid-state' },
   );
   assert.deepEqual(saveState(storage, validState({ title: ' bad ' })), {
