@@ -26,11 +26,11 @@ Bei Widersprüchen nicht raten und nicht stillschweigend abweichen. Wenn eine An
 
 ### 3.2 Sicherheit und Datenschutz
 
-- Rein clientseitig: keine Backends, APIs, Telemetrie, Cookies, Tracker, externen Schriften/Bilder/CDNs, keine Secrets, keine Netzwerkanfragen über die eigenen statischen Dateien hinaus.
+- Rein clientseitig: keine Telemetrie, keine Analyse, keine Secrets und keine Netzwerkanfragen außer dem Laden der eigenen statischen Dateien. Der URL-Hash mit dem Teilen-Link wird nicht an den Server übertragen; Titel- und Eintragsdaten gelangen nur durch den ausdrücklichen Share-Klick in die Zwischenablage/URL und nie in Konsole oder Fehlermeldungen.
 - Die CSP aus `SPEC.md` (Abschnitt 9.3) steht als `<meta>`-Tag vor allen Ressourcen im `<head>`. Keine Inline-Skripte, keine Inline-Styles, keine `on*`-Attribute, kein `eval`, kein `new Function`.
 - Radrotation ausschließlich über das SVG-Präsentationsattribut `transform="rotate(R 250 250)"`, nicht über `style.transform`.
 - Nutzereingaben und `localStorage`-Daten sind nicht vertrauenswürdig: erst validieren, dann verwenden. Niemals `innerHTML`, `outerHTML`, `insertAdjacentHTML` oder `document.write` mit Nutzerdaten. Texte über `textContent` setzen, Attribute nur mit geprüften Werten.
-- Keine Nutzereingaben in Konsole, URL oder Fehlermeldungen ausgeben. Fehlermeldungen an Nutzer sind generisch, deutsch und enthalten keinen Rohinhalt gespeicherter Daten.
+- Keine Nutzereingaben in Konsole, URL oder Fehlermeldungen ausgeben; einzige Ausnahme ist der ausdrücklich per Share-Button erzeugte, kodierte Teilen-Link im URL-Hash (nur Titel und Einträge, niemals Verlauf/IDs). Beim Laden werden Teilen-Links strikt validiert, größenbegrenzt und nie roh ausgegeben. Fehlermeldungen an Nutzer sind generisch, deutsch und enthalten keinen Rohinhalt gespeicherter Daten.
 - Keine `console.log`-Ausgaben im Produktivcode.
 
 ### 3.3 Korrektheit des Glücksrads
@@ -55,13 +55,16 @@ Bei Widersprüchen nicht raten und nicht stillschweigend abweichen. Wenn eine An
   - Verschieben: gedrückter Button, falls noch aktiv, sonst der andere Verschieben-Button desselben Eintrags.
 - Klappzustand: Toggle-Button mit `aria-expanded`, gesteuerter Bereich mit `hidden`; beim Laden alles eingeklappt; einzeln neu angelegter Eintrag ausgeklappt, über die Werteliste hinzugefügte Einträge eingeklappt; nicht persistieren. Im Löschmodus sind alle Bereiche eingeklappt und die Zeilen sind Kandidaten-Buttons mit `aria-pressed`; Umschalten aktualisiert nur die Zeile, nicht die Liste.
 - Barrierefreiheit ist Teil jeder Änderung, nicht Nacharbeit: semantisches HTML, sichtbarer Fokus, 44-px-Ziele, Kontraste gemäß `SPEC.md`, deutsche zugängliche Namen, keine Information nur über Farbe, keine Fokusfallen, keine globalen Tastenkürzel.
+- Titel: Bleistift-Button neben dem `<h1>` mit `aria-expanded`/`aria-controls`; Editor öffnet mit Fokus und markiertem Text, gültige Eingaben werden live übernommen, Enter/Escape/Blur folgen `SPEC.md` 5.10. Fehler über `aria-describedby`/`aria-invalid`. Titeländerungen rendern die Liste nicht neu und löschen weder Ergebnis noch Verlauf.
+- Teilen: Share-Button kopiert den Link asynchron; Doppelklicks ignorieren, Fokus nicht ungefragt verschieben. Erfolg/Fehler über eigenen Statusbereich (`role="status"`), bei Clipboard-Fehlern schreibgeschütztes, fokussiertes Kopierfeld. Der Gewinner-Live-Bereich bleibt ausschließlich für Gewinneransagen.
 - Übergänge und Klapp-Animationen unter `prefers-reduced-motion` deaktivieren.
 
 ### 3.5 Persistenz und Fehlerverhalten
 
-- Persistiert wird nur `{ version, entries, history }` unter `rota.state.v1`. Rotation, Klappzustand, Ergebnis, Löschmodus und Kandidatenmenge, Banner und Entwürfe sind transient; Anteile und Segmente sind abgeleitet.
-- Jede Zustandsänderung wird sofort gespeichert. Schlägt `setItem` fehl oder ist `localStorage` nicht verfügbar, läuft die App im In-Memory-Betrieb weiter und zeigt den Hinweis aus `SPEC.md` 5.7 genau einmal pro Sitzung. Keine unbehandelten Exceptions.
-- Beim Laden strikt validieren. Ungültiges JSON/Schema/unbekannte Version: Rohwert nach Möglichkeit unter `rota.state.v1.backup.<timestamp>` sichern, Demo-Zustand starten, Hinweis zeigen und den Hauptschlüssel nicht vor der nächsten regulären Speicherung überschreiben.
+- Persistiert wird nur `{ version: 2, title, entries, history }` unter `rota.state.v2`. Rotation, Klappzustand, Ergebnis, Löschmodus und Kandidatenmenge, Titel-Editorzustand und -entwurf, Share-Status/Kopierfeld, Banner und Entwürfe sind transient; Anteile und Segmente sind abgeleitet.
+- Jede Zustandsänderung wird sofort gespeichert (einschließlich Titeländerung und Übernahme eines Teilen-Links). Schlägt `setItem` fehl oder ist `localStorage` nicht verfügbar, läuft die App im In-Memory-Betrieb weiter und zeigt den Hinweis aus `SPEC.md` 5.7 genau einmal pro Sitzung. Keine unbehandelten Exceptions.
+- Beim Laden strikt validieren. Ein gültiger v1-Stand unter `rota.state.v1` wird mit Titel „Glücksrad“ nach v2 migriert und gespeichert (alter Schlüssel bleibt unangetastet). Ungültiges JSON/Schema/unbekannte Version: Rohwert nach Möglichkeit unter `rota.state.v2.backup.<timestamp>` sichern, Demo-Zustand starten, Hinweis zeigen und den Hauptschlüssel nicht vor der nächsten regulären Speicherung überschreiben.
+- Ein gültiger Teilen-Link (`#rad=…`) hat Vorrang vor dem lokalen Speicherstand: Titel und Einträge werden mit frischen IDs und leerem Verlauf übernommen, sofort gespeichert und der Hash entfernt. Ungültige Teilen-Links werden verworfen, der Hash entfernt und generisch gemeldet; andere Hashes bleiben unberührt.
 - Eine gültige gespeicherte leere Liste bleibt leer. Demo-Daten werden **nur** erzeugt, wenn der Schlüssel fehlt (oder der Stand ungültig ist), niemals bei `entries.length === 0`.
 - Schemaänderungen nur mit neuer Version/Migration und Tests; keine stillschweigende Inkompatibilität. Unbekannte Zusatzfelder werden ignoriert und beim Speichern verworfen.
 - Verlaufseinträge sind Momentaufnahmen (`label`, `color`, `at`); Umbenennen, Umfärben oder Löschen von Einträgen darf sie nicht verändern.
@@ -82,18 +85,21 @@ Bei Widersprüchen nicht raten und nicht stillschweigend abweichen. Wenn eine An
 │   ├── random.js        randomInt, pickWeighted, ID-Erzeugung
 │   ├── wheel-math.js    Segmente, Drehplan, Normalisierung, Easing (ohne DOM)
 │   ├── wheel-view.js    SVG-Aufbau, Rendering, Animationsschleife
-│   └── storage.js       Laden/Speichern, Schema-Prüfung, Backup, Fehlerobjekte
+│   ├── share.js         Teilen-Link kodieren/dekodieren, Base64URL, Kompression, Validierung (ohne DOM)
+│   └── storage.js       Laden/Speichern, Schema-Prüfung, Migration, Backup, Fehlerobjekte
 └── tests/
     ├── state.test.js
     ├── random.test.js
     ├── wheel-math.test.js
-    └── storage.test.js
+    ├── storage.test.js
+    └── share.test.js
 ```
 
 Regeln:
 
-- `state.js`, `random.js`, `wheel-math.js` und `storage.js` sind DOM-frei und untereinander nur von `constants.js` abhängig. Sie sind vollständig per Node testbar.
+- `state.js`, `random.js`, `wheel-math.js`, `share.js` und `storage.js` sind DOM-frei und untereinander nur von `constants.js` abhängig (Ausnahme: `share.js` darf reine Zustands-/Titelvalidierung aus `state.js` nutzen). Sie sind vollständig per Node testbar.
 - `wheel-view.js` kennt nur `wheel-math.js`, `constants.js` und das DOM; es enthält keine Geschäftsregeln (keine Gewichtsvalidierung, keine Farbvergabe, keine Persistenz).
+- `share.js` nutzt ausschließlich Web-Standard-APIs (`CompressionStream`/`DecompressionStream` mit Fallback, `btoa`/`atob`, `TextEncoder`/`TextDecoder`) und erhält die ID-Erzeugung injiziert; es kennt weder DOM noch `location`/`navigator`. URL-Aufbau, Clipboard und Hash-Entfernung liegen in `app.js`.
 - Nur `app.js` kennt alle Module und das DOM. Kein anderes Modul importiert `app.js`.
 - `storage.js` bekommt die Storage-Instanz injiziert (oder eine gleichwertige Abstraktion), damit Fehlerfälle testbar sind. Zufallsfunktionen in `random.js` sowie Zeit- und ID-Erzeugung (z. B. für Verlaufseinträge) sind als Parameter injizierbar, damit Tests deterministisch bleiben.
 - Tests spiegeln die DOM-freien Module. DOM-Verhalten wird über die Browser-Prüfung (Abschnitt 7) abgesichert, solange kein Browser-Automationstool beauftragt ist.
@@ -145,12 +151,14 @@ Die App über `http://localhost:4173` laden. Mindestens prüfen, soweit betroffe
 
 - **Konsole/Netzwerk:** keine Fehler, keine CSP-Verstöße, keine externen Requests.
 - **Kernablauf:** Demo-Einträge, Hinzufügen (Fokus im Bezeichnungsfeld), Werteliste übernehmen (Trenner, Fehlermeldungen, Fokus), Einklappen, Bearbeiten, Umsortieren, Löschen, Mehrfachlöschen (Aktivieren, Abwählen, Löschen, Fokus), Drehen, Ergebnis, Verlauf, Neuladen.
+- **Titel:** Bleistift öffnet Editor mit fokussiertem, markiertem Text; gültige Eingabe aktualisiert Überschrift, Dokumenttitel, Radbeschreibung und Speicherung live; leer/zu lang zeigt Fehler und wird bei Enter/Escape/Blur verworfen; Fokus kehrt zum Bleistift zurück; Ergebnis und Verlauf bleiben.
+- **Teilen:** Share-Button kopiert Link; Link in neuem Tab/Inkognito öffnen und prüfen, dass Titel, Reihenfolge, Bezeichnungen, Gewichte und Farben übereinstimmen, Verlauf leer ist, alle Einträge eingeklappt sind und der Hash aus der Adresszeile verschwindet; manipulierten/ungültigen Hash prüfen (Hinweis, lokaler Stand, Hash weg); Clipboard-Fehler (z. B. Berechtigung verweigern) prüfen und manuelles Kopierfeld testen.
 - **Sperre:** Während der Drehung sind Listenänderungen und ein erneutes Drehen nicht auslösbar; Fokus bleibt auf „Drehen“; Ansage erst am Ende.
 - **Reduzierte Bewegung:** In den DevTools `prefers-reduced-motion: reduce` emulieren; Ergebnis erscheint ohne Animation.
 - **Tastatur:** Kompletter Durchlauf nur mit Tab/Shift+Tab/Enter/Leertaste/Pfeiltasten; Fokus immer sichtbar; nach Hinzufügen/Werteliste/Löschen/Mehrfachlöschen/Verschieben gemäß `SPEC.md` 5.4.
 - **Screenreader-Struktur:** `aria-expanded`/`hidden` synchron, `aria-pressed` im Löschmodus, SVG-Beschreibung vorhanden, Fehlermeldungen verknüpft, Live-Bereich vorhanden.
 - **Layout:** Viewports 320 px, 375 px, 900 px und 1440 px; kein horizontales Scrollen, keine überlappenden Elemente, Rad vollständig sichtbar.
-- **Speicher:** Einträge anlegen und neu laden; `localStorage` in den DevTools blockieren bzw. `rota.state.v1` beschädigen und Verhalten gemäß `SPEC.md` 5.7/8.5 prüfen.
+- **Speicher:** Einträge anlegen und neu laden; `localStorage` in den DevTools blockieren bzw. `rota.state.v2` beschädigen und Verhalten gemäß `SPEC.md` 5.7/8.5 prüfen; v1-Stand unter `rota.state.v1` anlegen und Migration auf v2 mit Titel „Glücksrad“ prüfen.
 
 ## 8. Code-Konventionen
 
@@ -160,7 +168,8 @@ Die App über `http://localhost:4173` laden. Mindestens prüfen, soweit betroffe
 - **Zustand:** Reine Funktionen liefern neue Objekte/Arrays zurück, keine Mutation von Eingaben. Das Modell enthält nur gültige Werte. Abgeleitete Werte werden bei Bedarf berechnet, nicht gespeichert. Guards (z. B. aktive Drehung, Maximalzahl) stehen an einer Stelle und werden nicht über die UI verstreut dupliziert.
 - **CSS:** Eigene Datei `styles.css`, Custom Properties in `:root` für Farben, Abstände, Radien und Schatten; sprechende Komponentenklassen (z. B. `.wheel`, `.entry`, `.entry__toggle`, `.history`), kein Utility-Framework. Mobile first, Breakpoint 900 px. `rem` für Schrift, `:focus-visible`, `[hidden] { display: none !important; }`, `prefers-reduced-motion`. Keine externen Ressourcen, keine Inline-Styles.
 - **Barrierefreiheit:** Deutsche UI-Texte in `constants.js` oder den UI-Modulen bündeln, keine verstreuten Literale für dieselbe Meldung. Prozentanzeige: `Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 })`. Radbeschriftung codepoint-sicher mit `Array.from(label)` kürzen.
-- **Fehlerbehandlung:** Keine leeren `catch`-Blöcke. Speicher- und Validierungsfehler werden in erwartete Ergebnisse/Fehlerobjekte übersetzt und an einer Stelle in nutzbare Hinweise umgesetzt.
+- **Fehlerbehandlung:** Keine leeren `catch`-Blöcke. Speicher-, Share- und Validierungsfehler werden in erwartete Ergebnisse/Fehlerobjekte übersetzt und an einer Stelle in nutzbare Hinweise umgesetzt.
+- **Teilen-Kodierung:** Nur `SHARE_*`-Konstanten aus `constants.js` verwenden (Hash-Präfix, Version, Größenlimits). Payload enthält ausschließlich Titel und Eintrags-Tripel; IDs, Verlauf, Ergebnis und Rotation sind verboten. Dekodieren prüft Format, Base64URL, Größenlimit vor dem Parsen, Version, kanonische Titel/Bezeichnungen, 1–40-Codepunkt-Grenze, Eindeutigkeit, Gewichte, Palettenindizes und ID-Erzeugung; jeder Fehler führt zu einem generischen Fehlerergebnis, nie zu einer Exception nach außen.
 
 ## 9. Verbotene Muster (häufige Fehlerquellen)
 
@@ -177,6 +186,9 @@ Die App über `http://localhost:4173` laden. Mindestens prüfen, soweit betroffe
 - Farbe als einziges Unterscheidungsmerkmal; Fehlermeldung ohne `aria-describedby`; Fokus nach Löschen/Hinzufügen/Verschieben verlieren.
 - Auto-Farbwahl ohne Berücksichtigung beider zyklischer Nachbarn (erstes und letztes Segment).
 - Konstanten oder UI-Texte an mehreren Stellen duplizieren.
+- Titeländerung mit vollständigem Listen-Rerender oder Löschen von Ergebnis/Verlauf verbinden; Titel-Editor ohne Fokusrückgabe schließen.
+- IDs, Verlauf, Ergebnis oder Rotation in den Share-Payload aufnehmen; Teilen-Payload ungeprüft oder ohne Größenlimit dekomprimieren; Share-URL in Konsole/Fehlermeldungen ausgeben; Clipboard-Erfolg ohne `await`/Fehlerbehandlung melden.
+- v1-Speicherstand beim Migrieren löschen oder v2-Schema ohne Migration/Version ändern.
 
 ## 10. Definition of Done
 
@@ -187,7 +199,8 @@ Eine Aufgabe ist fertig, wenn:
 - [ ] die betroffenen Browser-Prüfungen aus Abschnitt 7 durchgeführt wurden (oder transparent dokumentiert ist, was nicht möglich war),
 - [ ] Tastaturbedienung, Fokusführung, `aria`-Zustände, Kontraste und reduzierte Bewegung für die Änderung geprüft sind,
 - [ ] keine CSP-Verstöße, keine Konsolenfehler, keine externen Requests und keine verbotenen APIs im Produktivcode vorhanden sind,
-- [ ] Speicherfehler und beschädigte Daten bei betroffenen Änderungen berücksichtigt und getestet sind,
+- [ ] Speicherfehler, beschädigte Daten und v1→v2-Migration bei betroffenen Änderungen berücksichtigt und getestet sind,
+- [ ] Teilen-Links nur validierte Titel-/Eintragsdaten enthalten, größenbegrenzt dekodiert und ungültige Links generisch behandelt werden,
 - [ ] `SPEC.md`/`AGENTS.md` bei geändertem Verhalten, Konstanten, Schema oder Struktur aktualisiert wurden,
 - [ ] keine neuen Abhängigkeiten, Secrets, generierten Artefakte oder ungefragten Extras enthalten sind,
 - [ ] der Abschlussbericht knapp nennt: was geändert wurde, welche Tests/Prüfungen liefen und welche Annahmen oder offenen Punkte es gibt.

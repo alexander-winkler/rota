@@ -1,6 +1,8 @@
 export const MAX_ENTRIES = 24;
 export const MIN_ENTRIES_TO_SPIN = 2;
 export const LABEL_MAX_LENGTH = 40;
+export const TITLE_MAX_LENGTH = LABEL_MAX_LENGTH;
+export const DEFAULT_TITLE = 'Glücksrad';
 export const WHEEL_LABEL_MAX_LENGTH = 16;
 export const WHEEL_LABEL_MIN_ARC_DEG = 14;
 
@@ -15,9 +17,18 @@ export const SPIN_FULL_TURNS = 5;
 export const SPIN_TARGET_MIN_FRACTION = 0.1;
 export const SPIN_TARGET_MAX_FRACTION = 0.9;
 
-export const STORAGE_KEY = 'rota.state.v1';
-export const STORAGE_VERSION = 1;
+export const STORAGE_KEY = 'rota.state.v2';
+export const STORAGE_VERSION = 2;
+export const LEGACY_STORAGE_KEY = 'rota.state.v1';
+export const LEGACY_STORAGE_VERSION = 1;
 export const BACKUP_KEY_PREFIX = `${STORAGE_KEY}.backup.`;
+
+export const SHARE_VERSION = 1;
+export const SHARE_HASH_PREFIX = '#rad=';
+export const SHARE_TOKEN_PREFIX_DEFLATE = 'z';
+export const SHARE_TOKEN_PREFIX_PLAIN = 'j';
+export const SHARE_TOKEN_MAX_LENGTH = 8192;
+export const SHARE_JSON_MAX_BYTES = 32768;
 
 export const WHEEL_VIEWBOX = 500;
 export const WHEEL_CENTER = 250;
@@ -40,6 +51,11 @@ export const VALUE_LIST_ERROR = Object.freeze({
   TOO_LONG: LABEL_ERROR.TOO_LONG,
   DUPLICATE: LABEL_ERROR.DUPLICATE,
   FAILED: 'value_list_failed',
+});
+
+export const TITLE_ERROR = Object.freeze({
+  EMPTY: 'title_empty',
+  TOO_LONG: 'title_too_long',
 });
 
 export const COLOR_PALETTE = Object.freeze(
@@ -80,6 +96,15 @@ const LABEL_ERROR_MESSAGES = Object.freeze({
 
 export const TEXT = Object.freeze({
   spin: 'Drehen',
+  editTitleLabel: 'Titel bearbeiten',
+  titleFieldLabel: 'Titel',
+  documentTitleSuffix: ' – rota',
+  shareButton: 'Teilen',
+  shareCopied: 'Link in die Zwischenablage kopiert.',
+  shareFailed: 'Link konnte nicht kopiert werden. Kopiere ihn bitte aus dem Feld.',
+  shareFallbackLabel: 'Link zum Teilen',
+  shareInvalid:
+    'Der geteilte Link konnte nicht gelesen werden. Es wurde der gespeicherte Stand geladen.',
   wonPrefix: 'Gewonnen: ',
   wheelEmpty: 'Noch keine Einträge',
   zeroEntriesHint: 'Füge mindestens zwei Einträge hinzu.',
@@ -95,6 +120,10 @@ export const TEXT = Object.freeze({
     'Der gespeicherte Stand konnte nicht gelesen werden. Der alte Stand wurde als Backup gesichert; es wurde mit Beispieldaten begonnen.',
   dismissNotice: 'Hinweis schließen',
   labelErrors: LABEL_ERROR_MESSAGES,
+  titleErrors: Object.freeze({
+    [TITLE_ERROR.EMPTY]: 'Titel darf nicht leer sein.',
+    [TITLE_ERROR.TOO_LONG]: 'Titel darf höchstens 40 Zeichen lang sein.',
+  }),
   valueListErrors: Object.freeze({
     [VALUE_LIST_ERROR.EMPTY]: 'Bitte mindestens eine Bezeichnung einfügen.',
     [VALUE_LIST_ERROR.TOO_MANY]: 'Es können höchstens 24 Einträge angelegt werden.',

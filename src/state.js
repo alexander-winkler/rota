@@ -1,5 +1,6 @@
 import {
   COLOR_PALETTE,
+  DEFAULT_TITLE,
   DEMO_ENTRIES,
   HISTORY_MAX,
   ISO_UTC_PATTERN,
@@ -8,6 +9,8 @@ import {
   MAX_ENTRIES,
   SAFE_ID_PATTERN,
   STORAGE_VERSION,
+  TITLE_ERROR,
+  TITLE_MAX_LENGTH,
   VALUE_LIST_ERROR,
   WEIGHT_DEFAULT,
   WEIGHT_MAX,
@@ -16,7 +19,7 @@ import {
 } from './constants.js';
 
 export function createEmptyState() {
-  return { version: STORAGE_VERSION, entries: [], history: [] };
+  return { version: STORAGE_VERSION, title: DEFAULT_TITLE, entries: [], history: [] };
 }
 
 export function createDemoState(idFactory) {
@@ -26,7 +29,7 @@ export function createDemoState(idFactory) {
     weight: entry.weight,
     color: entry.color,
   }));
-  return { version: STORAGE_VERSION, entries, history: [] };
+  return { version: STORAGE_VERSION, title: DEFAULT_TITLE, entries, history: [] };
 }
 
 export function canonicalizeLabel(value) {
@@ -61,6 +64,26 @@ export function validateLabel(rawLabel, entries, ignoreId = null) {
   }
 
   return { valid: true, value };
+}
+
+export function validateTitle(rawTitle) {
+  const value = canonicalizeLabel(rawTitle);
+
+  if (value.length === 0) {
+    return { valid: false, error: TITLE_ERROR.EMPTY };
+  }
+  if (countCodePoints(value) > TITLE_MAX_LENGTH) {
+    return { valid: false, error: TITLE_ERROR.TOO_LONG };
+  }
+
+  return { valid: true, value };
+}
+
+export function updateTitle(state, rawTitle) {
+  const validation = validateTitle(rawTitle);
+  if (!validation.valid || validation.value === state.title) return state;
+
+  return { ...state, title: validation.value };
 }
 
 export function parseWeight(rawWeight) {

@@ -1,13 +1,17 @@
 import {
   BACKUP_KEY_PREFIX,
   COLOR_PALETTE,
+  DEFAULT_TITLE,
   HISTORY_MAX,
   ISO_UTC_PATTERN,
   LABEL_MAX_LENGTH,
+  LEGACY_STORAGE_KEY,
+  LEGACY_STORAGE_VERSION,
   MAX_ENTRIES,
   SAFE_ID_PATTERN,
   STORAGE_KEY,
   STORAGE_VERSION,
+  TITLE_MAX_LENGTH,
   WEIGHT_MAX,
   WEIGHT_MIN,
   isColorId,
@@ -19,12 +23,16 @@ function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isCanonicalLabel(value) {
+function isCanonicalText(value, maxLength) {
   if (typeof value !== 'string') return false;
   const canonical = value.trim().replace(/\s+/g, ' ');
   if (value !== canonical) return false;
   const length = Array.from(value).length;
-  return length >= 1 && length <= LABEL_MAX_LENGTH;
+  return length >= 1 && length <= maxLength;
+}
+
+function isCanonicalLabel(value) {
+  return isCanonicalText(value, LABEL_MAX_LENGTH);
 }
 
 function isIsoTimestamp(value) {
@@ -58,17 +66,15 @@ function normalizeHistoryRecord(value) {
   return { id, entryId, label, color, at };
 }
 
-export function normalizeAndValidateState(value) {
-  if (!isPlainObject(value)) return null;
-  if (value.version !== STORAGE_VERSION) return null;
-  if (!Array.isArray(value.entries) || !Array.isArray(value.history)) return null;
-  if (value.entries.length > MAX_ENTRIES || value.history.length > HISTORY_MAX) return null;
+function normalizeEntriesAndHistory(rawEntries, rawHistory) {
+  if (!Array.isArray(rawEntries) || !Array.isArray(rawHistory)) return null;
+  if (rawEntries.length > MAX_ENTRIES || rawHistory.length > HISTORY_MAX) return null;
 
   const entries = [];
   const entryIds = new Set();
   const labels = new Set();
 
-  for (const rawEntry of value.entries) {
+  for (const rawEntry of rawEntries) {
     const entry = normalizeEntry(rawEntry);
     if (!entry) return null;
     if (entryIds.has(entry.id)) return null;
@@ -83,7 +89,7 @@ export function normalizeAndValidateState(value) {
   const historyIds = new Set();
   let previousTime = null;
 
-  for (const rawRecord of value.history) {
+  for (const rawRecord of rawHistory) {
     const record = normalizeHistoryRecord(rawRecord);
     if (!record) return null;
     if (historyIds.has(record.id)) return null;
@@ -94,11 +100,49 @@ export function normalizeAndValidateState(value) {
     history.push(record);
   }
 
-  return { version: STORAGE_VERSION, entries, history };
+  return { entries, history };
+}
+
+export function normalizeAndValidateState(value) {
+  if (!isPlainObject(value)) return null;
+  if (value.version !== STORAGE_VERSION) return null;
+  if (!isCanonicalText(value.title, TITLE_MAX_LENGTH)) return null;
+
+  const core = normalizeEntriesAndHistory(value.entries, value.history);
+  if (!core) return null;
+
+  return {
+    version: STORAGE_VERSION,
+    title: value.title,
+    entries: core.entries,
+    history: core.history,
+  };
+}
+
+export function normalizeAndValidateLegacyState(value) {
+  if (!isPlainObject(value)) return null;
+  if (value.version !== LEGACY_STORAGE_VERSION) return null;
+
+  const core = normalizeEntriesAndHistory(value.entries, value.history);
+  if (!core) return null;
+
+  return {
+    version: LEGACY_STORAGE_VERSION,
+    entries: core.entries,
+    history: core.history,
+  };
 }
 
 export function isValidState(value) {
   return normalizeAndValidateState(value) !== null;
+}
+
+function readRaw(storage, key) {
+  try {
+    return { ok: true, value: storage.getItem(key) };
+  } catch {
+    return { ok: false, value: null };
+  }
 }
 
 export function loadState(storage, { now = () => Date.now() } = {}) {
@@ -106,18 +150,12 @@ export function loadState(storage, { now = () => Date.now() } = {}) {
     return { status: 'unavailable' };
   }
 
-  let raw;
-  try {
-    raw = storage.getItem(STORAGE_KEY);
-  } catch {
+  const mainRaw = readRaw(storage, STORAGE_KEY);
+  if (!mainRaw.ok) {
     return { status: 'unavailable' };
   }
 
-  if (raw === null || raw === undefined) {
-    return { status: 'missing' };
-  }
-
-  const backupAndInvalid = (reason) => {
+  const backupAndInvalid = (raw, reason) => {
     let backupSaved = false;
     try {
       const backupKey = `${BACKUP_KEY_PREFIX}${String(now())}`;
@@ -129,19 +167,50 @@ export function loadState(storage, { now = () => Date.now() } = {}) {
     return { status: 'invalid', reason, backupSaved };
   };
 
-  let parsed;
+  if (mainRaw.value !== null && mainRaw.value !== undefined) {
+    let parsed;
+    try {
+      parsed = JSON.parse(mainRaw.value);
+    } catch {
+      return backupAndInvalid(mainRaw.value, 'parse-error');
+    }
+
+    const state = normalizeAndValidateState(parsed);
+    if (!state) {
+      return backupAndInvalid(mainRaw.value, 'invalid-state');
+    }
+
+    return { status: 'loaded', state };
+  }
+
+  const legacyRaw = readRaw(storage, LEGACY_STORAGE_KEY);
+  if (!legacyRaw.ok) {
+    return { status: 'unavailable' };
+  }
+
+  if (legacyRaw.value === null || legacyRaw.value === undefined) {
+    return { status: 'missing' };
+  }
+
+  let legacyParsed;
   try {
-    parsed = JSON.parse(raw);
+    legacyParsed = JSON.parse(legacyRaw.value);
   } catch {
-    return backupAndInvalid('parse-error');
+    return backupAndInvalid(legacyRaw.value, 'parse-error');
   }
 
-  const state = normalizeAndValidateState(parsed);
-  if (!state) {
-    return backupAndInvalid('invalid-state');
+  const legacyState = normalizeAndValidateLegacyState(legacyParsed);
+  if (!legacyState) {
+    return backupAndInvalid(legacyRaw.value, 'invalid-state');
   }
 
-  return { status: 'loaded', state };
+  const migratedState = {
+    version: STORAGE_VERSION,
+    title: DEFAULT_TITLE,
+    entries: legacyState.entries,
+    history: legacyState.history,
+  };
+  return { status: 'loaded', state: migratedState, migrated: true };
 }
 
 export function saveState(storage, state) {

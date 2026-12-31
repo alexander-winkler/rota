@@ -3,11 +3,13 @@ import {
   LABEL_ERROR,
   MAX_ENTRIES,
   MIN_ENTRIES_TO_SPIN,
+  SHARE_HASH_PREFIX,
   SPIN_DURATION_MS,
   SPIN_TARGET_MAX_FRACTION,
   SPIN_TARGET_MIN_FRACTION,
   SVG_NS,
   TEXT,
+  TITLE_ERROR,
   VALUE_LIST_ERROR,
   getColor,
 } from './constants.js';
@@ -25,16 +27,28 @@ import {
   updateEntryColor,
   updateEntryLabel,
   updateEntryWeight,
+  updateTitle,
   validateLabel,
+  validateTitle,
 } from './state.js';
 import { createId, pickWeighted, randomInt } from './random.js';
 import { computeSegments, createSpinPlan } from './wheel-math.js';
 import { createWheelView } from './wheel-view.js';
+import { decodeShareState, encodeShareState } from './share.js';
 import { loadState, saveState } from './storage.js';
 
 const dom = {
   main: document.getElementById('main'),
   notices: document.getElementById('notices'),
+  pageTitle: document.getElementById('page-title'),
+  editTitleButton: document.getElementById('edit-title-button'),
+  titleEditor: document.getElementById('title-editor'),
+  titleInput: document.getElementById('title-input'),
+  titleError: document.getElementById('title-error'),
+  shareButton: document.getElementById('share-button'),
+  shareStatus: document.getElementById('share-status'),
+  shareFallback: document.getElementById('share-fallback'),
+  shareUrlInput: document.getElementById('share-url-input'),
   wheel: document.getElementById('wheel'),
   spinButton: document.getElementById('spin-button'),
   spinHint: document.getElementById('spin-hint'),
@@ -71,6 +85,7 @@ const ui = {
   storageMode: 'persistent',
   noticeKeys: new Set(),
   announceFrameId: 0,
+  sharePending: false,
 };
 
 let storage = getBrowserStorage();
@@ -211,11 +226,43 @@ function persistState() {
   }
 }
 
-function initializeState() {
+function getShareTokenFromLocation() {
+  const hash = window.location.hash;
+  if (!hash.startsWith(SHARE_HASH_PREFIX)) return null;
+  return hash.slice(SHARE_HASH_PREFIX.length);
+}
+
+function clearShareHash() {
+  if (!window.location.hash.startsWith(SHARE_HASH_PREFIX)) return;
+  try {
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${window.location.search}`,
+    );
+  } catch {
+    return;
+  }
+}
+
+async function initializeState() {
+  const shareToken = getShareTokenFromLocation();
+  if (shareToken !== null) {
+    const shared = await decodeShareState(shareToken, createId);
+    clearShareHash();
+    if (shared.ok) {
+      state = shared.state;
+      persistState();
+      return;
+    }
+    showNoticeOnce('share-invalid', TEXT.shareInvalid);
+  }
+
   const loaded = loadState(storage, { now: () => Date.now() });
 
   if (loaded.status === 'loaded') {
     state = loaded.state;
+    if (loaded.migrated) persistState();
     return;
   }
 
@@ -247,16 +294,24 @@ function initializeState() {
    -------------------------------------------------------------------------- */
 
 function buildWheelAriaLabel(segments) {
-  if (segments.length === 0) return 'Glücksrad ohne Einträge.';
+  const title = state.title;
+  if (segments.length === 0) return `${title} ohne Einträge.`;
 
   const entries = segments
     .map((segment) => `${segment.entry.label} (${formatPercent(segment.share)})`)
     .join(', ');
 
   if (segments.length === 1) {
-    return `Glücksrad mit 1 Eintrag: ${entries}.`;
+    return `${title} mit 1 Eintrag: ${entries}.`;
   }
-  return `Glücksrad mit ${segments.length} Einträgen: ${entries}.`;
+  return `${title} mit ${segments.length} Einträgen: ${entries}.`;
+}
+
+function renderTitle() {
+  dom.pageTitle.textContent = state.title;
+  document.title = `${state.title}${TEXT.documentTitleSuffix}`;
+  const segments = computeSegments(state.entries);
+  wheelView.setAriaLabel(buildWheelAriaLabel(segments));
 }
 
 function renderWheel() {
@@ -1000,6 +1055,162 @@ function handleListKeydown(event) {
 }
 
 /* --------------------------------------------------------------------------
+   Titel bearbeiten und Teilen
+   -------------------------------------------------------------------------- */
+
+function showTitleError(message) {
+  dom.titleInput.setAttribute('aria-invalid', 'true');
+  dom.titleError.textContent = message;
+  dom.titleError.hidden = false;
+}
+
+function clearTitleError() {
+  dom.titleInput.removeAttribute('aria-invalid');
+  dom.titleError.textContent = '';
+  dom.titleError.hidden = true;
+}
+
+function openTitleEditor() {
+  dom.titleInput.value = state.title;
+  clearTitleError();
+  dom.titleEditor.hidden = false;
+  dom.editTitleButton.setAttribute('aria-expanded', 'true');
+  dom.titleInput.focus();
+  dom.titleInput.select();
+}
+
+function closeTitleEditor({ focusButton = false } = {}) {
+  dom.titleInput.value = state.title;
+  clearTitleError();
+  dom.titleEditor.hidden = true;
+  dom.editTitleButton.setAttribute('aria-expanded', 'false');
+  if (focusButton) dom.editTitleButton.focus();
+}
+
+function handleEditTitleClick() {
+  if (dom.titleEditor.hidden) {
+    openTitleEditor();
+    return;
+  }
+  closeTitleEditor({ focusButton: true });
+}
+
+function handleTitleInput() {
+  const validation = validateTitle(dom.titleInput.value);
+  if (!validation.valid) {
+    showTitleError(
+      TEXT.titleErrors[validation.error] ?? TEXT.titleErrors[TITLE_ERROR.EMPTY],
+    );
+    return;
+  }
+
+  clearTitleError();
+  const nextState = updateTitle(state, dom.titleInput.value);
+  if (nextState === state) return;
+
+  state = nextState;
+  persistState();
+  renderTitle();
+}
+
+function handleTitleKeydown(event) {
+  if (event.isComposing) return;
+  if (event.key !== 'Enter' && event.key !== 'Escape') return;
+
+  event.preventDefault();
+  closeTitleEditor({ focusButton: true });
+}
+
+function handleTitleFocusOut(event) {
+  if (dom.titleEditor.hidden) return;
+  const nextTarget = event.relatedTarget;
+  if (
+    nextTarget &&
+    (dom.titleEditor.contains(nextTarget) || nextTarget === dom.editTitleButton)
+  ) {
+    return;
+  }
+  closeTitleEditor();
+}
+
+function buildShareUrl(token) {
+  return `${window.location.origin}${window.location.pathname}${SHARE_HASH_PREFIX}${token}`;
+}
+
+function copyTextLegacy(text) {
+  const previousFocus =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const proxy = document.createElement('textarea');
+  proxy.value = text;
+  proxy.setAttribute('readonly', '');
+  proxy.setAttribute('aria-hidden', 'true');
+  proxy.setAttribute('tabindex', '-1');
+  proxy.className = 'clipboard-proxy';
+  document.body.append(proxy);
+
+  let copied = false;
+  try {
+    proxy.select();
+    copied = typeof document.execCommand === 'function' && document.execCommand('copy');
+  } catch {
+    copied = false;
+  }
+  proxy.remove();
+  if (previousFocus && document.contains(previousFocus)) {
+    previousFocus.focus({ preventScroll: true });
+  }
+  return copied;
+}
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return copyTextLegacy(text);
+    }
+  }
+  return copyTextLegacy(text);
+}
+
+async function handleShare() {
+  if (ui.sharePending) return;
+
+  ui.sharePending = true;
+  dom.shareButton.setAttribute('aria-disabled', 'true');
+  dom.shareStatus.textContent = '';
+  dom.shareFallback.hidden = true;
+  dom.shareUrlInput.value = '';
+
+  try {
+    const encoded = await encodeShareState(state);
+    if (!encoded.ok) {
+      dom.shareStatus.textContent = TEXT.shareFailed;
+      return;
+    }
+
+    const url = buildShareUrl(encoded.token);
+    const copied = await copyTextToClipboard(url);
+    if (copied) {
+      dom.shareStatus.textContent = TEXT.shareCopied;
+      return;
+    }
+
+    dom.shareStatus.textContent = TEXT.shareFailed;
+    dom.shareUrlInput.value = url;
+    dom.shareFallback.hidden = false;
+    dom.shareUrlInput.focus();
+    dom.shareUrlInput.select();
+  } catch {
+    dom.shareStatus.textContent = TEXT.shareFailed;
+  } finally {
+    ui.sharePending = false;
+    dom.shareButton.setAttribute('aria-disabled', 'false');
+  }
+}
+
+/* --------------------------------------------------------------------------
    Drehung
    -------------------------------------------------------------------------- */
 
@@ -1108,6 +1319,7 @@ function startSpin() {
    -------------------------------------------------------------------------- */
 
 function renderAll() {
+  renderTitle();
   renderWheel();
   renderList();
   renderResult();
@@ -1116,6 +1328,12 @@ function renderAll() {
 }
 
 function bindEvents() {
+  dom.editTitleButton.addEventListener('click', handleEditTitleClick);
+  dom.titleInput.addEventListener('input', handleTitleInput);
+  dom.titleInput.addEventListener('keydown', handleTitleKeydown);
+  dom.titleEditor.addEventListener('focusout', handleTitleFocusOut);
+  dom.shareButton.addEventListener('click', handleShare);
+
   dom.spinButton.addEventListener('click', startSpin);
   dom.addButton.addEventListener('click', handleAdd);
   dom.deleteEntriesButton.addEventListener('click', handleDeleteEntries);
@@ -1130,6 +1348,10 @@ function bindEvents() {
   dom.entryList.addEventListener('keydown', handleListKeydown);
 }
 
-initializeState();
-renderAll();
-bindEvents();
+async function initializeApp() {
+  await initializeState();
+  renderAll();
+  bindEvents();
+}
+
+initializeApp();

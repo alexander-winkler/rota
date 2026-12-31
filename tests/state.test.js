@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 
 import {
   COLOR_PALETTE,
+  DEFAULT_TITLE,
   DEMO_ENTRIES,
   HISTORY_MAX,
   LABEL_ERROR,
   MAX_ENTRIES,
   STORAGE_VERSION,
+  TITLE_ERROR,
   VALUE_LIST_ERROR,
 } from '../src/constants.js';
 import {
@@ -32,7 +34,9 @@ import {
   updateEntryColor,
   updateEntryLabel,
   updateEntryWeight,
+  updateTitle,
   validateLabel,
+  validateTitle,
   validateValueList,
 } from '../src/state.js';
 
@@ -52,6 +56,7 @@ function fixedTime(index = 0) {
 test('createDemoState builds the four demo entries with injected ids', () => {
   const state = createDemoState(seqIds('x'));
   assert.equal(state.version, STORAGE_VERSION);
+  assert.equal(state.title, DEFAULT_TITLE);
   assert.deepEqual(
     state.entries,
     DEMO_ENTRIES.map((entry, index) => ({
@@ -62,6 +67,41 @@ test('createDemoState builds the four demo entries with injected ids', () => {
     })),
   );
   assert.deepEqual(state.history, []);
+  assert.equal(createEmptyState().title, DEFAULT_TITLE);
+});
+
+test('validateTitle canonicalizes and enforces 1 to 40 code points', () => {
+  assert.deepEqual(validateTitle('  Mittagspause  '), {
+    valid: true,
+    value: 'Mittagspause',
+  });
+  assert.deepEqual(validateTitle('A\u00a0B\tC'), { valid: true, value: 'A B C' });
+  assert.deepEqual(validateTitle('😀'.repeat(40)), {
+    valid: true,
+    value: '😀'.repeat(40),
+  });
+
+  assert.deepEqual(validateTitle('   '), { valid: false, error: TITLE_ERROR.EMPTY });
+  assert.deepEqual(validateTitle(42), { valid: false, error: TITLE_ERROR.EMPTY });
+  assert.deepEqual(validateTitle('😀'.repeat(41)), {
+    valid: false,
+    error: TITLE_ERROR.TOO_LONG,
+  });
+});
+
+test('updateTitle updates immutably and keeps entries and history', () => {
+  const state = demoState();
+  const changed = updateTitle(state, '  Mittagspause  ');
+  assert.equal(changed.title, 'Mittagspause');
+  assert.equal(state.title, DEFAULT_TITLE);
+  assert.equal(changed.entries, state.entries);
+  assert.equal(changed.history, state.history);
+  assert.notEqual(changed, state);
+
+  assert.equal(updateTitle(state, '   '), state);
+  assert.equal(updateTitle(state, 'x'.repeat(41)), state);
+  assert.equal(updateTitle(changed, 'Mittagspause'), changed);
+  assert.equal(updateTitle(changed, '  Mittagspause  '), changed);
 });
 
 test('canonicalizeLabel trims and collapses whitespace', () => {

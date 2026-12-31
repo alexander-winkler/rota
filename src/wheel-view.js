@@ -163,8 +163,12 @@ export function createWheelView(container) {
     );
   }
 
+  function setAriaLabel(label) {
+    svg.setAttribute('aria-label', label);
+  }
+
   function render(segments, { rotationDeg = 0, highlightEntryId = null, ariaLabel = '' } = {}) {
-    svg.setAttribute('aria-label', ariaLabel);
+    setAriaLabel(ariaLabel);
     rotor.replaceChildren();
 
     if (segments.length === 0) {
@@ -269,5 +273,5 @@ export function createWheelView(container) {
     requestAnimationFrame(tick);
   }
 
-  return { render, setRotation, setBusy, spin };
+  return { render, setRotation, setBusy, setAriaLabel, spin };
 }
