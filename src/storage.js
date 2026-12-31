@@ -8,10 +8,13 @@ import {
   LEGACY_STORAGE_KEY,
   LEGACY_STORAGE_VERSION,
   MAX_ENTRIES,
+  REMOVE_DRAWN_DEFAULT,
   SAFE_ID_PATTERN,
   STORAGE_KEY,
   STORAGE_VERSION,
   TITLE_MAX_LENGTH,
+  V2_STORAGE_KEY,
+  V2_STORAGE_VERSION,
   WEIGHT_MAX,
   WEIGHT_MIN,
   isColorId,
@@ -66,9 +69,8 @@ function normalizeHistoryRecord(value) {
   return { id, entryId, label, color, at };
 }
 
-function normalizeEntriesAndHistory(rawEntries, rawHistory) {
-  if (!Array.isArray(rawEntries) || !Array.isArray(rawHistory)) return null;
-  if (rawEntries.length > MAX_ENTRIES || rawHistory.length > HISTORY_MAX) return null;
+function normalizeEntries(rawEntries) {
+  if (!Array.isArray(rawEntries) || rawEntries.length > MAX_ENTRIES) return null;
 
   const entries = [];
   const entryIds = new Set();
@@ -83,6 +85,15 @@ function normalizeEntriesAndHistory(rawEntries, rawHistory) {
     entryIds.add(entry.id);
     labels.add(labelKey);
     entries.push(entry);
+  }
+
+  return entries;
+}
+
+function normalizeEntriesAndHistory(rawEntries, rawHistory) {
+  const entries = normalizeEntries(rawEntries);
+  if (!entries || !Array.isArray(rawHistory) || rawHistory.length > HISTORY_MAX) {
+    return null;
   }
 
   const history = [];
@@ -107,12 +118,32 @@ export function normalizeAndValidateState(value) {
   if (!isPlainObject(value)) return null;
   if (value.version !== STORAGE_VERSION) return null;
   if (!isCanonicalText(value.title, TITLE_MAX_LENGTH)) return null;
+  if (typeof value.removeDrawn !== 'boolean') return null;
+
+  const entries = normalizeEntries(value.entries);
+  if (!entries) return null;
+
+  // History is session-only and never part of the persisted v3 schema; any
+  // legacy history field is ignored and starts fresh after loading.
+  return {
+    version: STORAGE_VERSION,
+    title: value.title,
+    entries,
+    history: [],
+    removeDrawn: value.removeDrawn,
+  };
+}
+
+export function normalizeAndValidateV2State(value) {
+  if (!isPlainObject(value)) return null;
+  if (value.version !== V2_STORAGE_VERSION) return null;
+  if (!isCanonicalText(value.title, TITLE_MAX_LENGTH)) return null;
 
   const core = normalizeEntriesAndHistory(value.entries, value.history);
   if (!core) return null;
 
   return {
-    version: STORAGE_VERSION,
+    version: V2_STORAGE_VERSION,
     title: value.title,
     entries: core.entries,
     history: core.history,
@@ -183,6 +214,37 @@ export function loadState(storage, { now = () => Date.now() } = {}) {
     return { status: 'loaded', state };
   }
 
+  const v2Raw = readRaw(storage, V2_STORAGE_KEY);
+  if (!v2Raw.ok) {
+    return { status: 'unavailable' };
+  }
+
+  if (v2Raw.value !== null && v2Raw.value !== undefined) {
+    let v2Parsed;
+    try {
+      v2Parsed = JSON.parse(v2Raw.value);
+    } catch {
+      return backupAndInvalid(v2Raw.value, 'parse-error');
+    }
+
+    const v2State = normalizeAndValidateV2State(v2Parsed);
+    if (!v2State) {
+      return backupAndInvalid(v2Raw.value, 'invalid-state');
+    }
+
+    return {
+      status: 'loaded',
+      state: {
+        version: STORAGE_VERSION,
+        title: v2State.title,
+        entries: v2State.entries,
+        history: [],
+        removeDrawn: REMOVE_DRAWN_DEFAULT,
+      },
+      migrated: true,
+    };
+  }
+
   const legacyRaw = readRaw(storage, LEGACY_STORAGE_KEY);
   if (!legacyRaw.ok) {
     return { status: 'unavailable' };
@@ -208,7 +270,8 @@ export function loadState(storage, { now = () => Date.now() } = {}) {
     version: STORAGE_VERSION,
     title: DEFAULT_TITLE,
     entries: legacyState.entries,
-    history: legacyState.history,
+    history: [],
+    removeDrawn: REMOVE_DRAWN_DEFAULT,
   };
   return { status: 'loaded', state: migratedState, migrated: true };
 }
@@ -224,7 +287,13 @@ export function saveState(storage, state) {
   }
 
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    const persisted = {
+      version: normalized.version,
+      title: normalized.title,
+      entries: normalized.entries,
+      removeDrawn: normalized.removeDrawn,
+    };
+    storage.setItem(STORAGE_KEY, JSON.stringify(persisted));
     return { ok: true };
   } catch {
     return { ok: false, reason: 'write-failed' };

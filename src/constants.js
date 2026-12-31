@@ -11,19 +11,23 @@ export const WEIGHT_MAX = 100;
 export const WEIGHT_DEFAULT = 1;
 
 export const HISTORY_MAX = 20;
+export const REMOVE_DRAWN_DEFAULT = false;
 
 export const SPIN_DURATION_MS = 4500;
 export const SPIN_FULL_TURNS = 5;
 export const SPIN_TARGET_MIN_FRACTION = 0.1;
 export const SPIN_TARGET_MAX_FRACTION = 0.9;
 
-export const STORAGE_KEY = 'rota.state.v2';
-export const STORAGE_VERSION = 2;
+export const STORAGE_KEY = 'rota.state.v3';
+export const STORAGE_VERSION = 3;
+export const V2_STORAGE_KEY = 'rota.state.v2';
+export const V2_STORAGE_VERSION = 2;
 export const LEGACY_STORAGE_KEY = 'rota.state.v1';
 export const LEGACY_STORAGE_VERSION = 1;
 export const BACKUP_KEY_PREFIX = `${STORAGE_KEY}.backup.`;
 
-export const SHARE_VERSION = 1;
+export const SHARE_VERSION = 2;
+export const SHARE_LEGACY_VERSION = 1;
 export const SHARE_HASH_PREFIX = '#rad=';
 export const SHARE_TOKEN_PREFIX_DEFLATE = 'z';
 export const SHARE_TOKEN_PREFIX_PLAIN = 'j';
@@ -100,6 +104,11 @@ export const TEXT = Object.freeze({
   titleFieldLabel: 'Titel',
   documentTitleSuffix: ' – rota',
   shareButton: 'Teilen',
+  configButton: 'Konfiguration',
+  configHeading: 'Konfiguration',
+  removeDrawnLabel: 'Gezogene Werte entnehmen',
+  removeDrawnHint:
+    'Gezogene Werte verschwinden nach jeder Drehung vom Rad, bis nur noch ein Wert übrig ist.',
   shareCopied: 'Link in die Zwischenablage kopiert.',
   shareFailed: 'Link konnte nicht kopiert werden. Kopiere ihn bitte aus dem Feld.',
   shareFallbackLabel: 'Link zum Teilen',

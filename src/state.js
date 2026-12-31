@@ -7,6 +7,7 @@ import {
   LABEL_ERROR,
   LABEL_MAX_LENGTH,
   MAX_ENTRIES,
+  REMOVE_DRAWN_DEFAULT,
   SAFE_ID_PATTERN,
   STORAGE_VERSION,
   TITLE_ERROR,
@@ -19,7 +20,13 @@ import {
 } from './constants.js';
 
 export function createEmptyState() {
-  return { version: STORAGE_VERSION, title: DEFAULT_TITLE, entries: [], history: [] };
+  return {
+    version: STORAGE_VERSION,
+    title: DEFAULT_TITLE,
+    entries: [],
+    history: [],
+    removeDrawn: REMOVE_DRAWN_DEFAULT,
+  };
 }
 
 export function createDemoState(idFactory) {
@@ -29,7 +36,13 @@ export function createDemoState(idFactory) {
     weight: entry.weight,
     color: entry.color,
   }));
-  return { version: STORAGE_VERSION, title: DEFAULT_TITLE, entries, history: [] };
+  return {
+    version: STORAGE_VERSION,
+    title: DEFAULT_TITLE,
+    entries,
+    history: [],
+    removeDrawn: REMOVE_DRAWN_DEFAULT,
+  };
 }
 
 export function canonicalizeLabel(value) {
@@ -84,6 +97,11 @@ export function updateTitle(state, rawTitle) {
   if (!validation.valid || validation.value === state.title) return state;
 
   return { ...state, title: validation.value };
+}
+
+export function updateRemoveDrawn(state, enabled) {
+  if (typeof enabled !== 'boolean' || enabled === state.removeDrawn) return state;
+  return { ...state, removeDrawn: enabled };
 }
 
 export function parseWeight(rawWeight) {
@@ -340,6 +358,17 @@ export function addHistory(state, entryId, { id, at }) {
   };
 
   return { ...state, history: [record, ...state.history].slice(0, HISTORY_MAX) };
+}
+
+export function recordSpinResult(state, entryId, { id, at }) {
+  const withHistory = addHistory(state, entryId, { id, at });
+  if (withHistory === state) return state;
+  if (!state.removeDrawn || withHistory.entries.length <= 1) return withHistory;
+
+  return {
+    ...withHistory,
+    entries: withHistory.entries.filter((entry) => entry.id !== entryId),
+  };
 }
 
 export function clearHistory(state) {
